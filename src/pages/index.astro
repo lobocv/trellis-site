@@ -1,0 +1,243 @@
+---
+const acts = [
+  {
+    id: 'hero',
+    kicker: 'Trellis',
+    title: 'Structure for code that grows.',
+    body: 'A knowledge graph and agent workflows that keep a codebase in line with where it is going.',
+  },
+  {
+    id: 'act1',
+    kicker: 'Mapped, not moved',
+    title: 'Trellis maps your codebase into topics.',
+    body: 'Not a single file moves.',
+  },
+  {
+    id: 'act2',
+    kicker: 'Structure',
+    title: 'Define the architecture and rules.',
+    body: 'Agents bring the code into line.',
+  },
+  {
+    id: 'act3',
+    kicker: 'A new idea, checked first',
+    title: 'Proposals are measured against the vision',
+    body: 'before any code is written.',
+  },
+  {
+    id: 'act4',
+    kicker: 'Built into the structure',
+    title: 'What survives is built, reviewed and merged',
+    body: 'across the topics it touches.',
+  },
+  {
+    id: 'act5',
+    kicker: 'Tended',
+    title: 'Kept healthy, every day.',
+    body: 'Drag to look around.',
+  },
+];
+
+const features = [
+  {
+    title: 'Retroactive cleanup',
+    body: 'New guidance reaches existing code, not just what gets written next.',
+  },
+  {
+    title: 'Your risk tolerance',
+    body: 'Decide how much agents fix on their own and how much they flag for you.',
+  },
+  {
+    title: 'Self-improving guidance',
+    body: 'Findings feed back into the rules.',
+  },
+];
+---
+
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Trellis</title>
+    <meta name="description" content="Structure for code that grows." />
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+    <div id="labels"></div>
+    <div id="hud">act 0</div>
+
+    <main id="story">
+      {
+        acts.map((a) => (
+          <section class="act" id={a.id}>
+            <div class="panel">
+              <p class="kicker">{a.kicker}</p>
+              <h2>{a.title}</h2>
+              <p>{a.body}</p>
+            </div>
+          </section>
+        ))
+      }
+    </main>
+
+    <section id="features">
+      <h2>Also in the box</h2>
+      <div class="cards">
+        {
+          features.map((f) => (
+            <article class="card">
+              <div class="placeholder">animation</div>
+              <h3>{f.title}</h3>
+              <p>{f.body}</p>
+            </article>
+          ))
+        }
+      </div>
+      <footer>A personal project, built by agents, on itself.</footer>
+    </section>
+
+    <script>
+      import { start } from '../scene/main';
+      start(
+        document.getElementById('scene') as HTMLCanvasElement,
+        document.getElementById('labels')!,
+        document.getElementById('hud')!,
+      );
+    </script>
+
+    <style is:global>
+      :root {
+        --bg: #0a0f0d;
+        --ink: #e6efe9;
+        --muted: #8fa39a;
+        --accent: #7ee0a1;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--ink);
+        font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        display: block;
+      }
+      #labels {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+      }
+      .topic-label {
+        font-size: 12px;
+        letter-spacing: 0.04em;
+        color: var(--ink);
+        text-shadow: 0 0 6px #000;
+      }
+      .guide-label {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+        transition: color 0.2s;
+      }
+      .guide-label.active {
+        color: #fff2c4;
+      }
+      #hud {
+        position: fixed;
+        right: 12px;
+        bottom: 12px;
+        font: 11px ui-monospace, monospace;
+        color: var(--muted);
+        z-index: 3;
+      }
+      #story {
+        position: relative;
+        z-index: 2;
+        pointer-events: none;
+      }
+      .act {
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        padding: 0 16px;
+      }
+      .panel {
+        max-width: 420px;
+        margin-left: clamp(0px, 6vw, 96px);
+        padding: 20px 24px;
+        background: rgba(10, 15, 13, 0.55);
+        border-left: 2px solid var(--accent);
+        backdrop-filter: blur(4px);
+        pointer-events: auto;
+      }
+      .kicker {
+        margin: 0 0 6px;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--accent);
+      }
+      .panel h2 {
+        margin: 0 0 8px;
+        font-size: clamp(22px, 3vw, 32px);
+        line-height: 1.15;
+      }
+      .panel p {
+        margin: 0;
+        color: var(--muted);
+      }
+      #hero .panel h2 {
+        font-size: clamp(32px, 5vw, 56px);
+      }
+      #features {
+        position: relative;
+        z-index: 2;
+        background: var(--bg);
+        padding: 96px 16px 48px;
+        max-width: 1040px;
+        margin: 0 auto;
+      }
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 20px;
+      }
+      .card {
+        border: 1px solid #22302a;
+        padding: 16px;
+        border-radius: 8px;
+      }
+      .placeholder {
+        height: 120px;
+        border: 1px dashed #2f4038;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        color: #4d6157;
+        font-size: 12px;
+        margin-bottom: 12px;
+      }
+      .card h3 {
+        margin: 0 0 6px;
+      }
+      .card p {
+        margin: 0;
+        color: var(--muted);
+      }
+      footer {
+        margin-top: 64px;
+        color: var(--muted);
+        font-size: 14px;
+        text-align: center;
+      }
+    </style>
+  </body>
+</html>
