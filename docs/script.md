@@ -44,7 +44,7 @@ short feature section in plain HTML.
 | Architecture | Three stacked discs (layers) | The middle layer lights up and continues as a soft glowing band to neighbouring topics |
 | Rules | An even lattice with a round silhouette | A scan band sweeps across the whole product |
 | Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
-| Explanations | A neuron: soma, dendrites, one axon | The neurons connect: each ref becomes a synapse from one topic's axon to another's dendrites, with signals travelling across, so the whole system reads as one network |
+| Explanations | One network: each topic keeps a glowing core and streams its other dots out along paths to every topic it links to, meeting halfway | Signals pulse along every path, so the whole system reads as one network. The network doesn't rotate, so the paths stay joined |
 
 ## Hero
 
@@ -87,8 +87,8 @@ touches, and its explanations update with it."
 *Visual:* The surviving dots split across three topics and fill gaps in their
 formations. The Rules lens checks them (an amber flash), they take on their
 topics' colours, and new refs appear between those topics. Then the
-Explanations lens: every topic becomes a neuron and the neurons connect into one
-network, new refs included, with signals travelling between them. Rules morphs straight into it. (This act gets twice the scroll length.)
+Explanations lens: dots reach out of every topic and join halfway into one
+network, new refs included, with signals pulsing along the paths. Rules morphs straight into it. (This act gets twice the scroll length.)
 
 ## Act 5: Tended
 

@@ -147,82 +147,115 @@ function vision(i: number, N: number, scale = 1): [V3, number] {
   return [o, t];
 }
 
-// A neuron: a dense soma, dendrites branching out on every side, and one
-// longer axon ending in terminals. The highlighted explanation is a signal
-// travelling from the soma down the axon; its phase runs 0 (soma) to 1 (tips).
-type Seg = { a: V3; b: V3; p0: number; p1: number }; // p0 < 0: not highlighted
-const AXON: V3 = norm([0.25, -1, 0.2]);
-const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
-function perp(d: V3): V3 {
-  const up: V3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-  return norm([d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]]);
-}
-// Where neurons connect to each other under the explanations lens: dendrite
-// tips receive, axon terminal tips send. Local offsets, before rotation.
-export const DENDRITE_TIPS: V3[] = [];
-export const AXON_TIPS: V3[] = [];
-const NEURON: Seg[] = (() => {
-  const segs: Seg[] = [];
-  // Dendrites: directions spread over a sphere, skipping the axon's side.
-  const dirs: V3[] = [];
-  for (let i = 0; i < 10; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 10;
-    const r = Math.sqrt(1 - y * y);
-    const d: V3 = [Math.cos(i * GOLDEN) * r, y, Math.sin(i * GOLDEN) * r];
-    if (d[0] * AXON[0] + d[1] * AXON[1] + d[2] * AXON[2] < 0.25) dirs.push(d);
-  }
-  for (const d of dirs) {
-    const side = perp(d);
-    const start = add([0, 0, 0], d, 0.2);
-    const bend = add(add([0, 0, 0], d, 0.42), side, 0.06);
-    const end = add(add([0, 0, 0], d, 0.66), side, -0.02);
-    segs.push({ a: start, b: bend, p0: -1, p1: -1 }, { a: bend, b: end, p0: -1, p1: -1 });
-    for (const sgn of [1, -1]) {
-      const fd = norm(add(d, side, 0.65 * sgn));
-      segs.push({ a: end, b: add(end, fd, 0.26), p0: -1, p1: -1 });
-      DENDRITE_TIPS.push(add(end, fd, 0.26));
-    }
-  }
-  // Axon, in three gently bending pieces, then three terminals.
-  const side = perp(AXON);
-  const a0 = add([0, 0, 0], AXON, 0.2);
-  const a1 = add(add([0, 0, 0], AXON, 0.5), side, 0.05);
-  const a2 = add(add([0, 0, 0], AXON, 0.82), side, -0.03);
-  segs.push({ a: a0, b: a1, p0: 0.05, p1: 0.4 }, { a: a1, b: a2, p0: 0.4, p1: 0.78 });
-  for (let k = 0; k < 3; k++) {
-    const th = (k / 3) * Math.PI * 2;
-    const other = perp(side);
-    const td = norm(add(add(AXON, side, Math.cos(th) * 0.7), other, Math.sin(th) * 0.7));
-    segs.push({ a: a2, b: add(a2, td, 0.22), p0: 0.78, p1: 1 });
-    AXON_TIPS.push(add(a2, td, 0.22));
-  }
-  return segs;
-})();
-const NEURON_LEN = NEURON.map((sg) => Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1], sg.b[2] - sg.a[2]));
-const NEURON_TOTAL = NEURON_LEN.reduce((a, b) => a + b, 0);
+// Explanations: the topics form one network. Each topic keeps a dense core;
+// the rest of its dots stream out along curved paths toward every topic it
+// links to and meet that topic's dots halfway, so every path is built from
+// both ends. A few short dead-end branches point away from the links. This
+// formation is in world space around the topic centre and doesn't rotate,
+// so the paths stay joined.
+//
+// Phases: >= 2 is the steadily lit core, -1 never lights, and anything in
+// [0, 1) is a position along a path, so a pulse can travel through it.
+export const EXPL_CORE = 2;
+const ALL_REFS: [number, number][] = [...REFS, ...NEW_REFS];
 
-function expl(i: number, N: number): [V3, number] {
-  const somaN = Math.round(N * 0.16);
-  if (i < somaN) {
-    const [o] = rest(i, somaN);
-    return [[o[0] * 0.24, o[1] * 0.24, o[2] * 0.24], 0];
-  }
-  // Spread the remaining dots evenly by length along every segment.
-  let d = ((i - somaN + 0.5) / (N - somaN)) * NEURON_TOTAL;
-  let k = 0;
-  while (k < NEURON.length - 1 && d > NEURON_LEN[k]) d -= NEURON_LEN[k++];
-  const sg = NEURON[k];
-  const t = Math.min(1, d / NEURON_LEN[k]);
-  const j = (x: number) => (fract(i * x) - 0.5) * 0.045;
-  const o: V3 = [
-    sg.a[0] + (sg.b[0] - sg.a[0]) * t + j(0.7548),
-    sg.a[1] + (sg.b[1] - sg.a[1]) * t + j(0.5698),
-    sg.a[2] + (sg.b[2] - sg.a[2]) * t + j(0.3141),
+function bezier(a: V3, c: V3, b: V3, t: number): V3 {
+  const u = 1 - t;
+  return [
+    u * u * a[0] + 2 * u * t * c[0] + t * t * b[0],
+    u * u * a[1] + 2 * u * t * c[1] + t * t * b[1],
+    u * u * a[2] + 2 * u * t * c[2] + t * t * b[2],
   ];
-  return [o, sg.p0 < 0 ? -1 : sg.p0 + (sg.p1 - sg.p0) * t];
 }
 
-const FORMS: Record<Lens, (i: number, N: number) => [V3, number]> = { rest, arch, rules, vision, expl };
+// The shared path for ref r, from centre A to centre B.
+function pathPoint(r: number, A: V3, B: V3, t: number, strand: number): V3 {
+  const dx = B[0] - A[0];
+  const dy = B[1] - A[1];
+  const len = Math.hypot(dx, dy);
+  const px = -dy / len;
+  const py = dx / len;
+  const bow = (r % 2 ? 1 : -1) * 0.12 * len;
+  const C: V3 = [(A[0] + B[0]) / 2 + px * bow, (A[1] + B[1]) / 2 + py * bow, 0.9];
+  const p = bezier(A, C, B, t);
+  // Two loosely twisted strands with a slow wobble.
+  const twist = Math.sin(t * Math.PI * 5 + r * 1.3 + strand * Math.PI) * 0.07;
+  const wob = Math.sin(t * Math.PI * 3 + r * 2.1) * 0.06;
+  return [p[0] + px * (twist + wob), p[1] + py * (twist + wob), p[2] + Math.cos(t * Math.PI * 5 + strand * Math.PI) * 0.06];
+}
+
+function explTopic(k: number, N: number, centers: V3[], rand: () => number): [V3, number][] {
+  const out: [V3, number][] = [];
+  const C = centers[k];
+  const links = ALL_REFS.map((ref, r) => ({ ref, r })).filter(({ ref }) => ref[0] === k || ref[1] === k);
+  const jitter = () => (rand() - 0.5) * 0.04;
+
+  // Core.
+  const coreN = Math.round(N * 0.2);
+  for (let i = 0; i < coreN; i++) {
+    const [o] = rest(i, coreN);
+    out.push([[o[0] * 0.32, o[1] * 0.32, o[2] * 0.32], EXPL_CORE]);
+  }
+
+  // Paths: this topic builds its half of each, from its core to the middle.
+  // Dots are shared in proportion to length, so long paths stay as dense as
+  // short ones.
+  const budget = Math.round(N * 0.7);
+  const lens = links.map(({ ref }) => Math.hypot(centers[ref[1]][0] - centers[ref[0]][0], centers[ref[1]][1] - centers[ref[0]][1]));
+  const totalLen = lens.reduce((x, y) => x + y, 0);
+  const linkDirs: V3[] = [];
+  for (const [li, { ref, r }] of links.entries()) {
+    const [a, b] = ref;
+    const A = centers[a];
+    const B = centers[b];
+    const fromA = k === a;
+    const len = lens[li];
+    const count = Math.min(Math.floor((budget * len) / totalLen), Math.round(len * 40));
+    const twigEvery = 9;
+    for (let j = 0; j < count; j++) {
+      const f = (j + 0.5) / count;
+      // Global path parameter: 0 at A, 1 at B; this half runs core to middle.
+      const t = fromA ? 0.08 + f * 0.42 : 0.92 - f * 0.42;
+      let p = pathPoint(r, A, B, t, j % 2);
+      if (j % twigEvery === twigEvery - 1) {
+        // A short side twig off the path.
+        const q = pathPoint(r, A, B, t + 0.01, 0);
+        const dx = q[0] - p[0];
+        const dy = q[1] - p[1];
+        const l = Math.hypot(dx, dy) || 1;
+        const side = rand() < 0.5 ? 1 : -1;
+        const reach = 0.08 + rand() * 0.18;
+        p = [p[0] - (dy / l) * reach * side, p[1] + (dx / l) * reach * side, p[2] + (rand() - 0.5) * 0.2];
+        out.push([[p[0] - C[0] + jitter(), p[1] - C[1] + jitter(), p[2] - C[2] + jitter()], -1]);
+        continue;
+      }
+      out.push([[p[0] - C[0] + jitter(), p[1] - C[1] + jitter(), p[2] - C[2] + jitter()], (t + r * 0.37) % 1]);
+    }
+    const O = fromA ? B : A;
+    linkDirs.push(norm([O[0] - C[0], O[1] - C[1], 0.0001]));
+  }
+
+  // Dead-end branches with whatever is left, pointing away from the links.
+  const left = N - out.length;
+  const cands: V3[] = [];
+  for (let i = 0; i < 14; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 14;
+    const rr = Math.sqrt(1 - y * y);
+    cands.push([Math.cos(i * GOLDEN) * rr, y, Math.sin(i * GOLDEN) * rr]);
+  }
+  const score = (d: V3) => Math.max(-1, ...linkDirs.map((l) => d[0] * l[0] + d[1] * l[1] + d[2] * l[2]));
+  const dirs = cands.sort((p, q) => score(p) - score(q)).slice(0, 5);
+  for (let i = 0; i < left; i++) {
+    const d = dirs[i % dirs.length];
+    const f = (Math.floor(i / dirs.length) + 0.5) / Math.ceil(left / dirs.length);
+    const reach = 0.3 + f * 0.6;
+    const bend = Math.sin(f * 2.4) * 0.12;
+    out.push([[d[0] * reach + bend * d[1] + jitter(), d[1] * reach - bend * d[0] + jitter(), d[2] * reach + jitter()], -1]);
+  }
+  return out.slice(0, N);
+}
+
+const FORMS: Record<Exclude<Lens, 'expl'>, (i: number, N: number) => [V3, number]> = { rest, arch, rules, vision };
 
 export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   const rand = mulberry32(seed);
@@ -313,6 +346,7 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   // Formations. Members of a topic are its kept code particles plus the
   // proposal survivors that will join it, shuffled so the survivors' slots
   // are gaps spread through the formation until Act 4 fills them.
+  const centers = Array.from({ length: K }, (_, k) => nodePos(k));
   const off = {} as Record<Lens, Float32Array>;
   const phase = {} as Record<Lens, Float32Array>;
   for (const l of LENSES) {
@@ -328,16 +362,15 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
       [members[i], members[j]] = [members[j], members[i]];
     }
     const N = members.length;
+    const explForm = explTopic(k, N, centers, rand);
     members.forEach((p, i) => {
       for (const l of LENSES) {
-        const [o, ph] = FORMS[l](i, N);
+        const [o, ph] = l === 'expl' ? explForm[i] : FORMS[l](i, N);
         off[l].set(o, p * 3);
         phase[l][p] = ph;
       }
     });
   }
-
-  const centers = Array.from({ length: K }, (_, k) => nodePos(k));
 
   // Diamond lattice behind the topics.
   const seg: number[] = [];

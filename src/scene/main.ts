@@ -7,9 +7,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
-  AXON_TIPS,
   buildGraph,
-  DENDRITE_TIPS,
+  EXPL_CORE,
   LAYER_Y,
   LENSES,
   NEW_REFS,
@@ -220,43 +219,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     0.22,
     LENS_COLOR.arch,
   );
-  // Explanations: the neurons connect. Each ref becomes a synapse from one
-  // topic's axon terminal to the facing dendrite tip of the other, with
-  // signals travelling along it, so the whole system reads as one network.
-  // The endpoints turn with the topics, so they're rebuilt every frame. The
-  // proposal's new refs join once it has merged.
-  const SYN = [...REFS.map((r) => [...r, 0]), ...NEW_REFS.map((r) => [...r, 1])] as [number, number, number][];
-  const SYN_STEPS = 18;
-  const PULSES = 3;
-  const synPos = new Float32Array(SYN.length * SYN_STEPS * 6);
-  const synGeo = new THREE.BufferGeometry();
-  synGeo.setAttribute('position', new THREE.BufferAttribute(synPos, 3));
-  const synLines = new THREE.LineSegments(
-    synGeo,
-    new THREE.LineBasicMaterial({
-      color: LENS_COLOR.expl,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  const pulsePos = new Float32Array(SYN.length * PULSES * 3);
-  const pulseGeo = new THREE.BufferGeometry();
-  pulseGeo.setAttribute('position', new THREE.BufferAttribute(pulsePos, 3));
-  const pulses = new THREE.Points(
-    pulseGeo,
-    new THREE.PointsMaterial({
-      size: 0.3,
-      map: softDot([[0, 1], [0.25, 0.6], [1, 0]]),
-      color: '#f1e8ff',
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  scene.add(lattice, refs, newRefs, archBands, synLines, pulses);
+  scene.add(lattice, refs, newRefs, archBands);
 
   // Topic glows: soft halos instead of hard outlines.
   const haloTex = softDot([[0, 0.55], [0.4, 0.18], [1, 0]]);
@@ -421,57 +384,11 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     if (W.arch > 0 && g.phase.arch[p] >= 0) h += W.arch;
     if (W.rules > 0) h += W.rules * bump(wx - scanX, 0.45);
     if (W.vision > 0) h += W.vision * bump(fract(g.phase.vision[p] - t * 0.45 + 0.5) - 0.5, 0.09);
-    if (W.expl > 0 && g.phase.expl[p] >= 0)
-      h += W.expl * (0.4 + 0.6 * bump(fract(g.phase.expl[p] - t * 0.35 + 0.5) - 0.5, 0.08));
+    const pe = g.phase.expl[p];
+    if (W.expl > 0 && pe >= EXPL_CORE) h += W.expl * 0.75;
+    else if (W.expl > 0 && pe >= 0)
+      h += W.expl * (0.35 + 0.65 * bump(fract(pe * 2 - t * 0.5 + 0.5) - 0.5, 0.06));
     return Math.min(h, 1);
-  }
-
-  // Rebuild the synapse curves and move the signals along them.
-  const tipA = new THREE.Vector3();
-  const tipB = new THREE.Vector3();
-  const ctrl = new THREE.Vector3();
-  function updateSynapses(t: number, ca: number, sa: number) {
-    const rot = (v: V3, c: V3, out: THREE.Vector3) =>
-      out.set(c[0] + v[0] * ca - v[2] * sa, c[1] + v[1], c[2] + v[0] * sa + v[2] * ca);
-    let o = 0;
-    let po = 0;
-    SYN.forEach(([a, b, isNew], idx) => {
-      const A = g.centers[a];
-      const B = g.centers[b];
-      rot(AXON_TIPS[idx % AXON_TIPS.length], A, tipA);
-      // The dendrite tip on B that faces the sending terminal.
-      let best = Infinity;
-      for (const d of DENDRITE_TIPS) {
-        rot(d, B, ctrl);
-        const dist = ctrl.distanceToSquared(tipA);
-        if (dist < best) {
-          best = dist;
-          tipB.copy(ctrl);
-        }
-      }
-      const show = !isNew || S.newRefs > 0.5;
-      if (!show) tipB.copy(tipA);
-      ctrl.addVectors(tipA, tipB).multiplyScalar(0.5);
-      ctrl.z += 0.9;
-      const at = (u: number, i: number, arr: Float32Array) => {
-        const v = 1 - u;
-        arr[i] = v * v * tipA.x + 2 * v * u * ctrl.x + u * u * tipB.x;
-        arr[i + 1] = v * v * tipA.y + 2 * v * u * ctrl.y + u * u * tipB.y;
-        arr[i + 2] = v * v * tipA.z + 2 * v * u * ctrl.z + u * u * tipB.z;
-      };
-      for (let k = 0; k < SYN_STEPS; k++) {
-        at(k / SYN_STEPS, o, synPos);
-        at((k + 1) / SYN_STEPS, o + 3, synPos);
-        o += 6;
-      }
-      for (let k = 0; k < PULSES; k++) {
-        at(fract(t * 0.35 + k / PULSES + idx * 0.17), po, pulsePos);
-        if (!show) pulsePos[po + 2] = -100;
-        po += 3;
-      }
-    });
-    synGeo.attributes.position.needsUpdate = true;
-    pulseGeo.attributes.position.needsUpdate = true;
   }
 
   function frame(now: number) {
@@ -503,14 +420,17 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
       let lz = 0;
       for (const l of LENSES) {
         const w = W[l];
-        if (w === 0) continue;
+        if (w === 0 || l === 'expl') continue;
         lx += g.off[l][i] * w;
         ly += g.off[l][i + 1] * w;
         lz += g.off[l][i + 2] * w;
       }
-      const sx = C[0] + lx * ca - lz * sa;
-      const sy = C[1] + ly;
-      const sz = C[2] + lx * sa + lz * ca;
+      // The explanations network is laid out between topic centres, so it
+      // doesn't turn with the rest.
+      const we = W.expl;
+      const sx = C[0] + lx * ca - lz * sa + g.off.expl[i] * we;
+      const sy = C[1] + ly + g.off.expl[i + 1] * we;
+      const sz = C[2] + lx * sa + lz * ca + g.off.expl[i + 2] * we;
 
       let x: number;
       let y: number;
@@ -581,12 +501,10 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     pgeo.attributes.color.needsUpdate = true;
 
     lattice.material.opacity = 0.3 * S.lattice * (1 - 0.5 * active);
-    refs.material.opacity = 0.4 * s * (1 - 0.7 * active);
-    newRefs.material.opacity = 0.85 * S.newRefs * (1 - 0.5 * active);
+    // Under the explanations lens the dots themselves are the connections.
+    refs.material.opacity = 0.4 * s * (1 - 0.7 * active) * (1 - W.expl);
+    newRefs.material.opacity = 0.85 * S.newRefs * (1 - 0.5 * active) * (1 - W.expl);
     archBands.material.opacity = 0.9 * W.arch;
-    synLines.material.opacity = 0.7 * W.expl;
-    pulses.material.opacity = W.expl;
-    if (W.expl > 0.001) updateSynapses(t, ca, sa);
 
     halos.forEach(({ sprite, label: l }, k) => {
       const a = g.chaosCenters[k];
