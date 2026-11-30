@@ -12,9 +12,15 @@ short feature section in plain HTML.
   and particles only.
 - **Plain copy.** The garden image appears once, in the hero. Every other line
   says what Trellis does in software terms: topics, rules, proposal, merged.
-- **Guidance is labelled, not decoded.** Vision, Architecture, Rules and
-  Explanations are four simple planes at the edges of the scene, each with its
-  real name. A beam from a plane to the work means that guidance was consulted.
+- **Soft, not sharp.** Glows and dots, no hard edges or wireframes.
+- **Guidance is a lens, not an object.** Architecture, Rules, Vision and
+  Explanations each have a view. When one is in focus, the dots inside every
+  topic rearrange into the same formation and part of it lights up. Every
+  topic changing together is what shows that guidance crosses the product,
+  not just one topic. A small legend names the active view.
+- **Topics have structure inside them.** Trellis doesn't only group code into
+  topics; it organises each one. The resting formation is a soft spiral
+  sphere, never a loose cloud.
 - **Show concepts, not internals.** The graph is generated from a fictional
   codebase. Nothing on the page reveals prompts, schemas or real topic data.
 
@@ -23,12 +29,22 @@ short feature section in plain HTML.
 | Element | Meaning |
 |---|---|
 | Particles | Code (files, symbols) |
-| Glowing outlines and clusters | Topics |
-| Lines between clusters | Refs between topics |
-| Lattice | The architecture |
-| The four labelled planes | Vision, Architecture, Rules, Explanations |
-| Beam from a plane | That guidance was consulted |
-| Particles falling away | Trimmed or cleaned up |
+| Soft glows around structured dot formations | Topics |
+| Curved lines between topics | Refs between topics |
+| Diamond lattice behind everything | The trellis |
+| A lens: every topic re-forms the same way | A kind of guidance in focus |
+| Rust-coloured dots falling away | Trimmed or cleaned up |
+| White dots | New work (a proposal) |
+
+## Lenses
+
+| Lens | Formation in every topic | Highlight that crosses topics |
+|---|---|---|
+| (resting) | Soft spiral sphere | None |
+| Architecture | Three stacked discs (layers) | The middle layer lights up; each layer continues as a line to neighbouring topics |
+| Rules | An even grid | A scan band sweeps across the whole product |
+| Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
+| Explanations | A branching tree | One path per topic lights up; the refs between topics glow |
 
 ## Hero
 
@@ -40,41 +56,44 @@ short feature section in plain HTML.
 
 *Narration:* "Trellis maps your codebase into topics. Not a single file moves."
 
-*Visual:* Glowing outlines settle over the tangle and group it into labelled
+*Visual:* Soft glows settle over the tangle and group it into labelled
 regions. The particles keep their positions; only their colour changes.
 
 ## Act 2: Structure
 
 *Narration:* "Define the architecture and rules. Agents bring the code into
-line."
+line, inside every topic and across all of them."
 
-*Visual:* The Architecture and Rules planes light up and the lattice rises.
-Particles flow into place, regions tighten from clouds into sharp clusters,
-and stray particles are pruned away.
+*Visual:* The lattice fades in. Particles flow into place and each topic forms
+a soft spiral sphere; stray particles turn rust-coloured and fall away. Then
+the Architecture lens: every topic splits into the same three layers, linked
+across topics. Then the Rules lens: every topic becomes a grid and a scan sweeps
+across all of them. (This act gets twice the scroll length.)
 
 ## Act 3: A new idea, checked first
 
 *Narration:* "Proposals are measured against the vision before any code is
 written."
 
-*Visual:* A new knot of growth drifts in. Beams from Vision and Rules hit it,
-and the parts that don't fit are trimmed off and fall away.
+*Visual:* A loose white cloud drifts in. The Vision lens comes on: every topic
+turns into parallel streams pointing the same way. The parts of the cloud that
+fit line up the same way; the rest turn rust-coloured and fall away.
 
 ## Act 4: Built into the structure
 
 *Narration:* "What survives is built, reviewed and merged across the topics it
 touches."
 
-*Visual:* The trimmed growth branches into two or three existing clusters
-along the lattice. Rule checks flash across it, then it brightens to full
-colour as it merges.
+*Visual:* The surviving dots split across three topics and fill gaps in their
+formations. The Rules lens checks them (an amber flash), they take on their
+topics' colours, and new refs appear between those topics.
 
 ## Act 5: Tended
 
 *Narration:* "Kept healthy, every day."
 
-*Visual:* The camera pulls back on the orderly structure with quiet activity
-still moving through it. The reader can now orbit and explore.
+*Visual:* The camera pulls back on the whole product. The lenses cycle on
+their own, and the reader can drag to orbit or click a lens in the legend.
 
 ## Features
 

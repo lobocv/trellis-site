@@ -16,7 +16,8 @@ const acts = [
     id: 'act2',
     kicker: 'Structure',
     title: 'Define the architecture and rules.',
-    body: 'Agents bring the code into line.',
+    body: 'Agents bring the code into line, inside every topic and across all of them.',
+    tall: true,
   },
   {
     id: 'act3',
@@ -34,7 +35,7 @@ const acts = [
     id: 'act5',
     kicker: 'Tended',
     title: 'Kept healthy, every day.',
-    body: 'Drag to look around.',
+    body: 'Drag to look around, or pick a view below.',
   },
 ];
 
@@ -64,12 +65,22 @@ const features = [
   <body>
     <canvas id="scene"></canvas>
     <div id="labels"></div>
-    <div id="hud">act 0</div>
+    <div id="hud">t 0</div>
+    <div id="legend">
+      <div class="items">
+        <span class="label">View</span>
+        <button data-lens="arch" data-note="Layers shared across every topic">Architecture</button>
+        <button data-lens="rules" data-note="Every part checked the same way">Rules</button>
+        <button data-lens="vision" data-note="Everything pointed the same direction">Vision</button>
+        <button data-lens="expl" data-note="How each part works and connects">Explanations</button>
+      </div>
+      <div class="note"></div>
+    </div>
 
     <main id="story">
       {
         acts.map((a) => (
-          <section class="act" id={a.id}>
+          <section class:list={['act', { tall: a.tall }]} id={a.id}>
             <div class="panel">
               <p class="kicker">{a.kicker}</p>
               <h2>{a.title}</h2>
@@ -102,6 +113,7 @@ const features = [
         document.getElementById('scene') as HTMLCanvasElement,
         document.getElementById('labels')!,
         document.getElementById('hud')!,
+        document.getElementById('legend')!,
       );
     </script>
 
@@ -140,16 +152,6 @@ const features = [
         color: var(--ink);
         text-shadow: 0 0 6px #000;
       }
-      .guide-label {
-        font-size: 12px;
-        text-transform: uppercase;
-        letter-spacing: 0.14em;
-        color: var(--muted);
-        transition: color 0.2s;
-      }
-      .guide-label.active {
-        color: #fff2c4;
-      }
       #hud {
         position: fixed;
         right: 12px;
@@ -168,6 +170,70 @@ const features = [
         display: flex;
         align-items: center;
         padding: 0 16px;
+      }
+      .act.tall {
+        min-height: 200vh;
+        display: block;
+        padding-top: 38vh;
+      }
+      .act.tall .panel {
+        position: sticky;
+        top: 38vh;
+      }
+      #legend {
+        position: fixed;
+        left: 50%;
+        bottom: 20px;
+        transform: translateX(-50%);
+        z-index: 3;
+        opacity: 0;
+        text-align: center;
+        pointer-events: none;
+        width: max-content;
+        max-width: calc(100vw - 32px);
+      }
+      #legend.interactive {
+        pointer-events: auto;
+      }
+      #legend .items {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 6px;
+        align-items: center;
+        padding: 6px 10px;
+        border-radius: 999px;
+        background: rgba(10, 15, 13, 0.6);
+        backdrop-filter: blur(6px);
+      }
+      #legend .label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        color: var(--muted);
+        margin-right: 4px;
+      }
+      #legend button {
+        font: inherit;
+        font-size: 13px;
+        color: var(--muted);
+        background: none;
+        border: 1px solid transparent;
+        border-radius: 999px;
+        padding: 4px 10px;
+        cursor: pointer;
+        transition: color 0.3s, border-color 0.3s, background 0.3s;
+      }
+      #legend button.active {
+        color: var(--ink);
+        border-color: rgba(230, 239, 233, 0.35);
+        background: rgba(230, 239, 233, 0.08);
+      }
+      #legend .note {
+        margin-top: 6px;
+        font-size: 12px;
+        color: var(--muted);
+        min-height: 1em;
       }
       .panel {
         max-width: 420px;
