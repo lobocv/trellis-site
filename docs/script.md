@@ -7,7 +7,7 @@ short feature section in plain HTML.
 ## Principles
 
 - **The metaphor lives in motion, not props.** A trellis is structure that
-  guides growth. Particles grow, branch, get pruned and climb a lattice. No
+  guides growth. Particles grow, branch and climb a lattice. No
   literal garden objects (leaves, suns, watering cans). Abstract light, lines
   and particles only.
 - **Plain copy.** The garden image appears once, in the hero. Every other line
@@ -17,7 +17,7 @@ short feature section in plain HTML.
   Explanations each have a view. When one is in focus, the dots inside every
   topic rearrange into the same formation and part of it lights up. Every
   topic changing together is what shows that guidance crosses the product,
-  not just one topic. A small legend names the active view.
+  not just one topic. A small caption names the active view.
 - **Topics have structure inside them.** Trellis doesn't only group code into
   topics; it organises each one. The resting formation is a soft spiral
   sphere, never a loose cloud.
@@ -33,7 +33,7 @@ short feature section in plain HTML.
 | Curved lines between topics | Refs between topics |
 | Diamond lattice behind everything | The trellis |
 | A lens: every topic re-forms the same way | A kind of guidance in focus |
-| Rust-coloured dots falling away | Trimmed or cleaned up |
+| Red dots flaring and burning away as a scan passes | Parts of a proposal that don't fit the vision |
 | White dots | New work (a proposal) |
 
 ## Lenses
@@ -44,7 +44,7 @@ short feature section in plain HTML.
 | Architecture | Three stacked discs (layers) | The middle layer lights up and continues as a soft glowing band to neighbouring topics |
 | Rules | An even lattice with a round silhouette | A scan band sweeps across the whole product |
 | Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
-| Explanations | One network: each topic keeps a glowing core and streams its other dots out along paths to every topic it links to, meeting halfway | Signals pulse along every path, so the whole system reads as one network. The network doesn't rotate, so the paths stay joined |
+| Explanations | One network: each topic keeps a glowing, lumpy core (a neuron body) and streams its other dots out along paths to every topic it links to, meeting halfway. Dead-end branches reach well out from each core and fork, so each topic reads as reaching broadly | Signals pulse along every path, so the whole system reads as one network. The network doesn't rotate, so the paths stay joined |
 
 ## Hero
 
@@ -65,7 +65,8 @@ regions. The particles keep their positions; only their colour changes.
 line, inside every topic and across all of them."
 
 *Visual:* The lattice fades in. Particles flow into place and each topic forms
-a soft spiral sphere; stray particles turn rust-coloured and fall away. Then
+a soft spiral sphere. Every particle finds a place; nothing is removed,
+because Trellis organises the codebase without deleting from it. Then
 the Architecture lens: every topic splits into the same three layers, linked
 across topics. Then the Rules lens: every topic becomes a grid and a scan sweeps
 across all of them. (This act gets twice the scroll length.)
@@ -75,9 +76,13 @@ across all of them. (This act gets twice the scroll length.)
 *Narration:* "Proposals are measured against the vision before any code is
 written."
 
-*Visual:* A loose white cloud drifts in. The Vision lens comes on: every topic
-turns into parallel streams pointing the same way. The parts of the cloud that
-fit line up the same way; the rest turn rust-coloured and fall away.
+*Visual:* Rules morphs straight into the Vision lens: every topic turns into
+parallel streams pointing the same way. A loose white cloud drifts in, and the
+vision pulse sweeps through it as a scan. Where the scan passes, the parts that
+fit light up and line up the same way, turning with the topics so their
+streams always point the same direction; the rest flare red, tremble and burn
+away like embers. The act holds its card still for a second screen of scroll
+while the scan runs.
 
 ## Act 4: Built into the structure
 
@@ -85,7 +90,7 @@ fit line up the same way; the rest turn rust-coloured and fall away.
 touches, and its explanations update with it."
 
 *Visual:* The surviving dots split across three topics and fill gaps in their
-formations. The Rules lens checks them (an amber flash), they take on their
+formations. Vision morphs straight into the Rules lens, which checks them (an amber flash), they take on their
 topics' colours, and new refs appear between those topics. Then the
 Explanations lens: dots reach out of every topic and join halfway into one
 network, new refs included, with signals pulsing along the paths. Rules morphs straight into it. (This act gets twice the scroll length.)
@@ -94,9 +99,12 @@ network, new refs included, with signals pulsing along the paths. Rules morphs s
 
 *Narration:* "Kept healthy, every day."
 
-*Visual:* The camera pulls back on the whole product. The lenses cycle on
-their own, starting at Architecture and morphing directly from one formation to
-the next, and the reader can drag to orbit or click a lens in the legend.
+*Visual:* The camera pulls back on the whole product, still in the
+Explanations network, to show how connected the topics are. Only now do the
+lens buttons appear: the reader picks a lens, the formation morphs straight to
+it and stays there, and they can drag to orbit. Before this point the legend is
+only a caption naming the active lens. The act holds for a second screen of
+scroll so the reader can stop and click.
 
 ## Features
 

@@ -24,6 +24,7 @@ const acts = [
     kicker: 'A new idea, checked first',
     title: 'Proposals are measured against the vision',
     body: 'before any code is written.',
+    tall: true,
   },
   {
     id: 'act4',
@@ -37,6 +38,8 @@ const acts = [
     kicker: 'Tended',
     title: 'Kept healthy, every day.',
     body: 'Drag to look around, or pick a view below.',
+    tall: true,
+    cta: 'See the features',
   },
 ];
 
@@ -95,13 +98,12 @@ const features = [
     <div id="hud">t 0</div>
     <div id="legend">
       <div class="items">
-        <span class="label">View</span>
         <button data-lens="arch" data-note="Layers shared across every topic">Architecture</button>
         <button data-lens="rules" data-note="Every part checked the same way">Rules</button>
         <button data-lens="vision" data-note="Everything pointed the same direction">Vision</button>
         <button data-lens="expl" data-note="How each part works and connects">Explanations</button>
       </div>
-      <div class="note"></div>
+      <div class="note"><span class="name"></span><span class="text"></span></div>
     </div>
 
     <main id="story">
@@ -112,6 +114,12 @@ const features = [
               <p class="kicker">{a.kicker}</p>
               <h2>{a.title}</h2>
               <p>{a.body}</p>
+              {a.cta && (
+                <a class="cta" href="#features">
+                  {a.cta}
+                  <span class="arrow" aria-hidden="true">↓</span>
+                </a>
+              )}
             </div>
           </section>
         ))
@@ -179,6 +187,15 @@ const features = [
       addEventListener('scroll', fadePanels, { passive: true });
       addEventListener('resize', fadePanels);
       fadePanels();
+
+      // The journey's last act looks like the end of the page, so it offers a
+      // way down to the features.
+      document.querySelectorAll<HTMLAnchorElement>('a.cta').forEach((a) =>
+        a.addEventListener('click', (e) => {
+          e.preventDefault();
+          document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+        }),
+      );
     </script>
 
     <style is:global>
@@ -259,7 +276,18 @@ const features = [
       #legend.interactive {
         pointer-events: auto;
       }
+      #legend.interactive .items {
+        opacity: 1;
+        visibility: visible;
+        transform: none;
+      }
+      /* The lens buttons stay hidden until the end of the journey, where they
+         become clickable. Before that only the caption shows. */
       #legend .items {
+        opacity: 0;
+        visibility: hidden;
+        transform: translateY(6px);
+        transition: opacity 0.5s, transform 0.5s, visibility 0.5s;
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
@@ -288,6 +316,9 @@ const features = [
         cursor: pointer;
         transition: color 0.3s, border-color 0.3s, background 0.3s;
       }
+      #legend button:hover {
+        color: var(--ink);
+      }
       #legend button.active {
         color: var(--ink);
         border-color: rgba(230, 239, 233, 0.35);
@@ -298,6 +329,19 @@ const features = [
         font-size: 12px;
         color: var(--muted);
         min-height: 1em;
+      }
+      #legend .note .name {
+        color: var(--ink);
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-size: 11px;
+        margin-right: 8px;
+      }
+      #legend .note .name:empty {
+        display: none;
+      }
+      #legend.interactive .note .name {
+        display: none;
       }
       .panel {
         max-width: 420px;
@@ -323,6 +367,40 @@ const features = [
       .panel p {
         margin: 0;
         color: var(--muted);
+      }
+      .panel .cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 16px;
+        padding: 8px 16px;
+        border: 1px solid rgba(126, 224, 161, 0.45);
+        border-radius: 999px;
+        color: var(--accent);
+        font-size: 14px;
+        text-decoration: none;
+        transition: background 0.3s, border-color 0.3s;
+      }
+      .panel .cta:hover {
+        background: rgba(126, 224, 161, 0.1);
+        border-color: var(--accent);
+      }
+      .panel .cta .arrow {
+        animation: nudge 1.8s ease-in-out infinite;
+      }
+      @keyframes nudge {
+        0%,
+        100% {
+          transform: translateY(0);
+        }
+        50% {
+          transform: translateY(3px);
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .panel .cta .arrow {
+          animation: none;
+        }
       }
       #hero .panel h2 {
         font-size: clamp(32px, 5vw, 56px);

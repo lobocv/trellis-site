@@ -9,11 +9,13 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import {
   buildGraph,
   EXPL_CORE,
+  KNOT,
   LAYER_Y,
   LENSES,
   NEW_REFS,
   REFS,
   TOPIC_NAMES,
+  VISION_DIR,
   type Lens,
   type V3,
 } from './graph';
@@ -24,9 +26,10 @@ type Guide = Exclude<Lens, 'rest'>;
 
 const PALETTE = ['#7ee0a1', '#5cc8d6', '#c6e36b', '#8fb8ff', '#e0b56b', '#b59cf0', '#6fdcc0', '#f08fb0'];
 const DIM = new THREE.Color('#3b4a44');
-const WEED = new THREE.Color('#c0613a');
 const AMBER = new THREE.Color('#ffc861');
 const NEW = new THREE.Color('#eef6ff');
+// Proposal dots that fail the vision check burn away in this.
+const ATTACK = new THREE.Color('#ff2b1c');
 const LENS_COLOR: Record<Guide, THREE.Color> = {
   arch: new THREE.Color('#9ad8ff'),
   rules: new THREE.Color('#ffd27a'),
@@ -42,15 +45,13 @@ const S = {
   map: 0,
   lattice: 0,
   structure: 0,
-  prune: 0,
   legend: 0,
   arch: 0,
   rules: 0,
   vision: 0,
   expl: 0,
   propIn: 0,
-  fit: 0,
-  trim: 0,
+  scan: 0,
   merge: 0,
   check: 0,
   newRefs: 0,
@@ -201,6 +202,46 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     blending: THREE.AdditiveBlending,
   });
   scene.add(new THREE.Points(pgeo, pmat));
+
+  // A second, larger and softer dot under each proposal dot. It only lights
+  // while the vision scan passes, so hits read as a glow, not just a colour.
+  const gpos = new Float32Array(g.m * 3);
+  const gcol = new Float32Array(g.m * 3);
+  const ggeo = new THREE.BufferGeometry();
+  ggeo.setAttribute('position', new THREE.BufferAttribute(gpos, 3));
+  ggeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
+  const glow = new THREE.Points(
+    ggeo,
+    new THREE.PointsMaterial({
+      size: mobile ? 0.75 : 0.6,
+      map: softDot([[0, 0.8], [0.25, 0.35], [1, 0]]),
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  // Positions change every frame, so the bounds three.js computes once would
+  // be stale (they'd be taken while the proposal is still off screen).
+  glow.frustumCulled = false;
+  scene.add(glow);
+
+  // How far along the vision direction each proposal dot sits, 0 to 1. The
+  // scan sweeps the proposal in this order, the same way the vision pulse
+  // flows through the topics.
+  const scanAt = new Float32Array(g.m);
+  {
+    let lo = Infinity;
+    let hi = -Infinity;
+    for (let q = 0; q < g.m; q++) {
+      let v = 0;
+      for (let a = 0; a < 3; a++) v += (g.propKnot[q * 3 + a] - KNOT[a]) * VISION_DIR[a];
+      scanAt[q] = v;
+      lo = Math.min(lo, v);
+      hi = Math.max(hi, v);
+    }
+    for (let q = 0; q < g.m; q++) scanAt[q] = (scanAt[q] - lo) / (hi - lo);
+  }
   const topicColors = PALETTE.map((c) => new THREE.Color(c));
 
   // Lattice, refs, new refs.
@@ -239,20 +280,21 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     return { sprite, label: l };
   });
 
-  // Legend: which lens is active. Clickable once the reader can explore.
+  // Legend. While scrolling it's only a caption naming the active lens; the
+  // buttons appear at the end of the journey, where the reader picks a lens
+  // and it stays until they pick another. The journey ends on Explanations.
   const legendItems = new Map<Guide, HTMLElement>();
   legend.querySelectorAll<HTMLElement>('[data-lens]').forEach((el) => legendItems.set(el.dataset.lens as Guide, el));
   const legendNote = legend.querySelector<HTMLElement>('.note')!;
-  let manual: { lens: Guide; until: number } | null = null;
-  legendItems.forEach((el, key) =>
-    el.addEventListener('click', () => {
-      manual = { lens: key, until: performance.now() / 1000 + 10 };
-    }),
-  );
+  const legendName = legendNote.querySelector<HTMLElement>('.name')!;
+  const legendText = legendNote.querySelector<HTMLElement>('.text')!;
+  let picked: Guide = 'expl';
+  legendItems.forEach((el, key) => el.addEventListener('click', () => (picked = key)));
 
   // Timeline: one unit per 100vh of scroll. Acts 2 and 4 are twice as long.
-  //   hero 0 | act1 1 | act2 2..3 | act3 4 | act4 5..6 | act5 7
-  const UNITS = 7;
+  //   hero 0 | act1 1 | act2 2..3 | act3 4..5 | act4 6..7 | act5 8..9
+  // A long act holds its card still while the scene animates.
+  const UNITS = 9;
   const tl = gsap.timeline({ defaults: { ease: 'none' } });
   tl.set({}, {}, UNITS)
     // Act 1: map without moving
@@ -261,39 +303,38 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     // Act 2: structure, then the architecture and rules lenses
     .to(S, { lattice: 1, duration: 0.5 }, 1.0)
     .to(S, { structure: 1, drift: 0, duration: 0.6 }, 1.1)
-    .to(S, { prune: 1, duration: 0.3 }, 1.5)
     .to(camera.position, { x: 0, y: 0, z: 15, duration: 0.8 }, 1)
     .to(S, { legend: 1, duration: 0.2 }, 1.8)
     .to(S, { arch: 1, duration: 0.3 }, 2.0)
     .to(camera.position, { x: -1, y: 0.5, z: 12.5, duration: 0.6 }, 2.0)
     .to(S, { arch: 0, rules: 1, duration: 0.3 }, 2.65)
     .to(camera.position, { x: 1, y: -0.2, z: 13, duration: 0.6 }, 2.65)
-    .to(S, { rules: 0, duration: 0.3 }, 3.35)
-    // Act 3: a proposal, assessed under the vision lens
-    .to(S, { propIn: 1, duration: 0.5 }, 3.4)
+    // Act 3: a proposal, assessed under the vision lens. Rules morphs
+    // straight into vision, and the vision pulse scans the proposal.
+    .to(S, { rules: 0, vision: 1, duration: 0.4 }, 3.35)
+    .to(S, { propIn: 1, duration: 0.6 }, 3.5)
     .to(camera.position, { x: 5, y: 3, z: 13, duration: 0.8 }, 3.3)
     .to(look, { x: 3, y: 1.5, z: 1, duration: 0.8 }, 3.3)
-    .to(S, { vision: 1, duration: 0.25 }, 3.8)
-    .to(S, { fit: 1, duration: 0.3 }, 3.9)
-    .to(S, { trim: 1, duration: 0.3 }, 4.15)
-    .to(S, { vision: 0, duration: 0.2 }, 4.45)
-    // Act 4: survivors slot into the gaps, checked by the rules lens
-    .to(S, { merge: 1, duration: 0.5 }, 4.5)
-    .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 4.4)
-    .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 4.4)
-    .to(S, { rules: 1, duration: 0.2 }, 4.95)
-    .to(S, { check: 1, duration: 0.35 }, 5.0)
-    .to(S, { newRefs: 1, duration: 0.25 }, 5.25)
+    // The scan waits for the card to settle, and runs while it holds.
+    .to(S, { scan: 1, duration: 0.75 }, 4.2)
+    // Act 4: survivors slot into the gaps; vision morphs straight into the
+    // rules lens, which checks them
+    .to(S, { vision: 0, rules: 1, duration: 0.4 }, 5.5)
+    .to(S, { merge: 1, duration: 0.5 }, 5.5)
+    .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 5.4)
+    .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 5.4)
+    .to(S, { check: 1, duration: 0.35 }, 6.0)
+    .to(S, { newRefs: 1, duration: 0.25 }, 6.25)
     // ...then morph straight to the explanations lens: the explanations
     // update with the merge.
-    .to(S, { rules: 0, expl: 1, duration: 0.3 }, 5.5)
-    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 5.5)
-    .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 5.5)
-    .to(S, { expl: 0, duration: 0.2 }, 6.35)
-    // Act 5: pull back, lenses cycle, reader explores
-    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 6.3)
-    .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 6.3)
-    .to(S, { explore: 1, duration: 0.1 }, 6.85);
+    .to(S, { rules: 0, expl: 1, duration: 0.3 }, 6.5)
+    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 6.5)
+    .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 6.5)
+    // Act 5: pull back on the network; the reader explores. The act holds
+    // for a full screen of scroll, so there's room to stop and click.
+    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 7.3)
+    .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 7.3)
+    .to(S, { explore: 1, duration: 0.1 }, 7.85);
 
   ScrollTrigger.create({
     trigger: '#story',
@@ -327,15 +368,14 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   resize();
 
   const c = new THREE.Color();
+  const glowC = new THREE.Color();
   const lensMix = new THREE.Color();
   const W: Record<Lens, number> = { rest: 1, arch: 0, rules: 0, vision: 0, expl: 0 };
 
   // Smoothed lens weights for Act 5. While scrolling they follow the timeline
-  // exactly; once the reader can explore, they ease toward a one-hot target,
-  // so a switch morphs straight from one formation to the next.
+  // exactly; once the reader can explore, they ease toward the lens they
+  // picked, so a switch morphs straight from one formation to the next.
   const Wsm: Record<Guide, number> = { arch: 0, rules: 0, vision: 0, expl: 0 };
-  const HOLD = 4.5;
-  let cycleStart = -1;
   let lastT = 0;
 
   // Sets W and returns how strongly any guidance lens is active.
@@ -343,23 +383,10 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     const dt = Math.min(0.1, Math.max(0, t - lastT));
     lastT = t;
     if (S.explore > 0.5) {
-      // The cycle starts at Architecture the moment the reader arrives.
-      if (cycleStart < 0) cycleStart = t;
-      let target: Guide;
-      if (manual && t < manual.until) {
-        target = manual.lens;
-      } else {
-        if (manual) {
-          // Carry on the cycle from the lens the reader picked.
-          cycleStart = t - (GUIDES.indexOf(manual.lens) + 1) * HOLD;
-          manual = null;
-        }
-        target = GUIDES[Math.floor((t - cycleStart) / HOLD) % GUIDES.length];
-      }
       const k = 1 - Math.exp(-dt * 2.2);
-      for (const l of GUIDES) Wsm[l] += ((l === target ? 1 : 0) - Wsm[l]) * k;
+      for (const l of GUIDES) Wsm[l] += ((l === picked ? 1 : 0) - Wsm[l]) * k;
     } else {
-      cycleStart = -1;
+      picked = 'expl';
       for (const l of GUIDES) Wsm[l] = S[l];
     }
     for (const l of GUIDES) W[l] = Wsm[l];
@@ -398,8 +425,6 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     const active = lensWeights(t);
     const s = ease(S.structure);
     const wob = 0.22 * S.drift + 0.015;
-    const weedness = clamp01((S.structure - 0.3) / 0.4);
-    const prune = S.prune * S.prune;
     // All topics turn together, so shared structure reads as shared.
     const ang = t * 0.15;
     const ca = Math.cos(ang);
@@ -407,7 +432,6 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     const scanX = (fract(t * 0.18) * 2 - 1) * 12;
     const mg = ease(S.merge);
     const pin = ease(S.propIn);
-    const fit = ease(S.fit);
     const flash = Math.sin(S.check * Math.PI);
 
     for (let p = 0; p < total; p++) {
@@ -436,23 +460,17 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
       let y: number;
       let z: number;
       if (p < g.n) {
-        const isStray = g.stray[p] === 1;
-        const f = isStray ? s * 0.35 : s;
-        const tx = isStray ? C[0] : sx;
-        const ty = isStray ? C[1] : sy;
-        const tz = isStray ? C[2] : sz;
-        x = g.chaos[i] + (tx - g.chaos[i]) * f;
-        y = g.chaos[i + 1] + (ty - g.chaos[i + 1]) * f;
-        z = g.chaos[i + 2] + (tz - g.chaos[i + 2]) * f;
+        // Every code dot finds its place; Trellis organises the codebase but
+        // never removes anything from it.
+        x = g.chaos[i] + (sx - g.chaos[i]) * s;
+        y = g.chaos[i + 1] + (sy - g.chaos[i + 1]) * s;
+        z = g.chaos[i + 2] + (sz - g.chaos[i + 2]) * s;
         x += Math.sin(t * 0.7 + p * 1.7) * wob;
         y += Math.cos(t * 0.6 + p * 2.3) * wob;
         z += Math.sin(t * 0.5 + p * 0.9) * wob;
-        if (isStray) y -= prune * 10;
 
         c.copy(DIM).lerp(topicColors[k], S.map * (0.55 + 0.45 * s));
-        if (isStray) {
-          c.lerp(WEED, weedness).multiplyScalar(1 - S.prune);
-        } else if (active > 0) {
+        if (active > 0) {
           const h = highlight(p, x, t, scanX);
           c.multiplyScalar(1 - 0.5 * active * (1 - h)).lerp(lensMix, h * 0.85);
         }
@@ -460,27 +478,50 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
         const q = p - g.n;
         const j = q * 3;
         const trimmed = g.propTrimmed[q] === 1;
+        // d > 0 once the scan front has passed this dot. The front runs past
+        // both ends, so every dot is fully resolved by the end of the scan.
+        const d = S.scan * 1.6 - 0.2 - scanAt[q];
+        const front = bump(d, 0.07);
+        const fitL = trimmed ? 0 : ease(clamp01(d / 0.18));
         x = g.propStart[j] + (g.propKnot[j] - g.propStart[j]) * pin;
         y = g.propStart[j + 1] + (g.propKnot[j + 1] - g.propStart[j + 1]) * pin;
         z = g.propStart[j + 2] + (g.propKnot[j + 2] - g.propStart[j + 2]) * pin;
-        x += (g.propAligned[j] - x) * fit;
-        y += (g.propAligned[j + 1] - y) * fit;
-        z += (g.propAligned[j + 2] - z) * fit;
+        // The aligned shape turns with the topics, so its streams always
+        // point the same way as theirs.
+        const ax = g.propAligned[j] - KNOT[0];
+        const az = g.propAligned[j + 2] - KNOT[2];
+        x += (KNOT[0] + ax * ca - az * sa - x) * fitL;
+        y += (g.propAligned[j + 1] - y) * fitL;
+        z += (KNOT[2] + ax * sa + az * ca - z) * fitL;
+        let gl = 0;
         if (trimmed) {
-          y -= S.trim * S.trim * 10;
+          // Hit: flash red and shudder. Then burn away: drift apart, rise
+          // like embers and flicker out.
+          const hit = clamp01(d / 0.05);
+          const burn = clamp01((d - 0.1) / 0.25);
+          const shake = 0.015 * hit * (1 - burn);
+          x += Math.sin(t * 47 + q * 3.1) * shake + (x - KNOT[0]) * burn * 0.7;
+          y += Math.cos(t * 41 + q * 1.7) * shake + (y - KNOT[1]) * burn * 0.7 + burn * burn * 1.2;
+          z += (z - KNOT[2]) * burn * 0.7;
+          const flare = bump(d - 0.06, 0.08);
+          const flicker = 1 - burn * (0.5 + 0.5 * Math.sin(t * 31 + q * 7.3));
+          c.copy(NEW).multiplyScalar(0.85).lerp(ATTACK, hit).multiplyScalar((1 + 1.6 * flare) * flicker * (1 - burn));
+          gl = (flare * 0.8 + hit * 0.25) * flicker * (1 - burn);
+          glowC.copy(ATTACK).multiplyScalar(gl);
         } else {
           x += (sx - x) * mg;
           y += (sy - y) * mg;
           z += (sz - z) * mg;
-        }
-        x += Math.sin(t * 1.3 + q) * 0.04 * (1 - mg);
-        y += Math.cos(t * 1.1 + q * 1.3) * 0.04 * (1 - mg);
-
-        c.copy(NEW).multiplyScalar(0.85);
-        if (trimmed) {
-          c.lerp(WEED, clamp01(S.fit * 1.5)).multiplyScalar(1 - S.trim);
-        } else {
-          c.lerp(LENS_COLOR.vision, S.vision * 0.5);
+          // Dimmer until scanned, so the front reads as it sweeps through.
+          c.copy(NEW).multiplyScalar(0.55 + 0.3 * fitL);
+          c.lerp(LENS_COLOR.vision, S.vision * 0.5 * fitL);
+          // The scan front, then the vision pulse running along the stream
+          // each survivor joined, like the streams in every topic.
+          const pulse = S.vision * fitL * (1 - mg) * bump(fract(g.propPhase[q] - t * 0.45 + 0.5) - 0.5, 0.09);
+          const lit = Math.max(front, pulse);
+          c.lerp(LENS_COLOR.vision, lit * 0.8).multiplyScalar(1 + lit * 1.2);
+          gl = front * 0.3 * (1 - mg);
+          glowC.copy(LENS_COLOR.vision).multiplyScalar(gl);
           c.lerp(AMBER, flash * 0.9);
           c.lerp(topicColors[k], clamp01((S.check - 0.5) * 2));
           if (S.merge >= 1 && active > 0) {
@@ -488,7 +529,15 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
             c.multiplyScalar(1 - 0.5 * active * (1 - h)).lerp(lensMix, h * 0.85);
           }
         }
+        x += Math.sin(t * 1.3 + q) * 0.04 * (1 - mg);
+        y += Math.cos(t * 1.1 + q * 1.3) * 0.04 * (1 - mg);
         c.multiplyScalar(pin);
+        gpos[j] = x;
+        gpos[j + 1] = y;
+        gpos[j + 2] = z;
+        gcol[j] = glowC.r * pin;
+        gcol[j + 1] = glowC.g * pin;
+        gcol[j + 2] = glowC.b * pin;
       }
       pos[i] = x;
       pos[i + 1] = y;
@@ -499,6 +548,8 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     }
     pgeo.attributes.position.needsUpdate = true;
     pgeo.attributes.color.needsUpdate = true;
+    ggeo.attributes.position.needsUpdate = true;
+    ggeo.attributes.color.needsUpdate = true;
 
     lattice.material.opacity = 0.3 * S.lattice * (1 - 0.5 * active);
     // Under the explanations lens the dots themselves are the connections.
@@ -522,7 +573,8 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     let top: Guide | null = null;
     for (const l of GUIDES) if (W[l] > 0.5) top = l;
     legendItems.forEach((el, key) => el.classList.toggle('active', key === top));
-    legendNote.textContent = top ? (legendItems.get(top)?.dataset.note ?? '') : '';
+    legendName.textContent = top ? (legendItems.get(top)?.textContent ?? '') : '';
+    legendText.textContent = top ? (legendItems.get(top)?.dataset.note ?? '') : '';
     legend.classList.toggle('interactive', S.explore > 0.5);
 
     controls.enabled = S.explore > 0.5;

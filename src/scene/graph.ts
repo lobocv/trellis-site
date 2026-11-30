@@ -36,7 +36,6 @@ export interface Graph {
   m: number; // proposal particles
   chaos: Float32Array;
   topic: Uint8Array; // for proposal particles: the topic a survivor joins
-  stray: Uint8Array;
   // Per lens: local offset from the topic centre, (n + m) * 3.
   off: Record<Lens, Float32Array>;
   // Per lens: highlight phase, (n + m). -1 means never highlighted.
@@ -49,6 +48,7 @@ export interface Graph {
   propKnot: Float32Array;
   propAligned: Float32Array;
   propTrimmed: Uint8Array;
+  propPhase: Float32Array; // position along its vision stream, for the pulse
 }
 
 function norm(v: V3): V3 {
@@ -111,12 +111,28 @@ function rulesPoints(N: number): V3[] {
     if (pts.length >= N) break;
     r++;
   }
-  // Nearest first; break ties by angle so the outer shell fills evenly.
-  pts.sort((p, q) => {
-    const d = p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - (q[0] ** 2 + q[1] ** 2 + q[2] ** 2);
-    return d !== 0 ? d : Math.atan2(p[2], p[0]) - Math.atan2(q[2], q[0]);
-  });
-  const out = pts.slice(0, N);
+  // Nearest first. Every shell inside the last one is kept whole; the last,
+  // partly filled shell is spread evenly over the sphere (farthest point
+  // sampling), so the silhouette stays round instead of lopsided.
+  const d2 = (p: V3) => p[0] ** 2 + p[1] ** 2 + p[2] ** 2;
+  pts.sort((p, q) => d2(p) - d2(q));
+  const D = d2(pts[N - 1]);
+  const out = pts.filter((p) => d2(p) < D);
+  const shell = pts.filter((p) => d2(p) === D);
+  const gap = shell.map(() => Infinity);
+  let pick = 0;
+  while (out.length < N) {
+    const s = shell[pick];
+    out.push(s);
+    gap[pick] = -1;
+    let best = -1;
+    for (let i = 0; i < shell.length; i++) {
+      if (gap[i] < 0) continue;
+      gap[i] = Math.min(gap[i], (shell[i][0] - s[0]) ** 2 + (shell[i][1] - s[1]) ** 2 + (shell[i][2] - s[2]) ** 2);
+      if (best < 0 || gap[i] > gap[best]) best = i;
+    }
+    pick = best;
+  }
   const far = Math.sqrt(Math.max(...out.map((p) => p[0] ** 2 + p[1] ** 2 + p[2] ** 2)));
   const scaled = out.map((p) => p.map((v) => (v / far) * 0.95) as V3);
   rulesCache.set(N, scaled);
@@ -179,39 +195,52 @@ function pathPoint(r: number, A: V3, B: V3, t: number, strand: number): V3 {
   const C: V3 = [(A[0] + B[0]) / 2 + px * bow, (A[1] + B[1]) / 2 + py * bow, 0.9];
   const p = bezier(A, C, B, t);
   // Two loosely twisted strands with a slow wobble.
-  const twist = Math.sin(t * Math.PI * 5 + r * 1.3 + strand * Math.PI) * 0.07;
-  const wob = Math.sin(t * Math.PI * 3 + r * 2.1) * 0.06;
-  return [p[0] + px * (twist + wob), p[1] + py * (twist + wob), p[2] + Math.cos(t * Math.PI * 5 + strand * Math.PI) * 0.06];
+  const twist = Math.sin(t * Math.PI * 5 + r * 1.3 + strand * Math.PI) * 0.035;
+  const wob = Math.sin(t * Math.PI * 3 + r * 2.1) * 0.03;
+  return [p[0] + px * (twist + wob), p[1] + py * (twist + wob), p[2] + Math.cos(t * Math.PI * 5 + strand * Math.PI) * 0.03];
 }
 
 function explTopic(k: number, N: number, centers: V3[], rand: () => number): [V3, number][] {
   const out: [V3, number][] = [];
   const C = centers[k];
   const links = ALL_REFS.map((ref, r) => ({ ref, r })).filter(({ ref }) => ref[0] === k || ref[1] === k);
-  const jitter = () => (rand() - 0.5) * 0.04;
+  const jitter = () => (rand() - 0.5) * 0.02;
+  const linkDirs: V3[] = links.map(({ ref }) => {
+    const O = centers[ref[0] === k ? ref[1] : ref[0]];
+    return norm([O[0] - C[0], O[1] - C[1], 0.0001]);
+  });
+  const dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-  // Core.
+  // Core: a lumpy blob rather than a ball, swelling toward each link like
+  // the base of a dendrite. The lumps are seeded per topic.
   const coreN = Math.round(N * 0.2);
+  const ph = [rand() * 6.3, rand() * 6.3, rand() * 6.3];
   for (let i = 0; i < coreN; i++) {
     const [o] = rest(i, coreN);
-    out.push([[o[0] * 0.32, o[1] * 0.32, o[2] * 0.32], EXPL_CORE]);
+    const l = Math.hypot(...o);
+    const d: V3 = [o[0] / l, o[1] / l, o[2] / l];
+    const lump = 0.2 * Math.sin(3 * d[0] + ph[0]) * Math.sin(2.6 * d[1] + ph[1]) + 0.14 * Math.sin(4 * d[2] + 2 * d[0] + ph[2]);
+    const pull = 0.5 * Math.max(0, ...linkDirs.map((L) => dot(d, L))) ** 4;
+    const sc = 0.34 * (1 + lump + pull);
+    out.push([[o[0] * sc, o[1] * sc, o[2] * sc * 0.8], EXPL_CORE]);
   }
 
   // Paths: this topic builds its half of each, from its core to the middle.
   // Dots are shared in proportion to length, so long paths stay as dense as
   // short ones.
-  const budget = Math.round(N * 0.7);
+  const budget = Math.round(N * 0.58);
   const lens = links.map(({ ref }) => Math.hypot(centers[ref[1]][0] - centers[ref[0]][0], centers[ref[1]][1] - centers[ref[0]][1]));
   const totalLen = lens.reduce((x, y) => x + y, 0);
-  const linkDirs: V3[] = [];
   for (const [li, { ref, r }] of links.entries()) {
     const [a, b] = ref;
     const A = centers[a];
     const B = centers[b];
     const fromA = k === a;
     const len = lens[li];
-    const count = Math.min(Math.floor((budget * len) / totalLen), Math.round(len * 40));
-    const twigEvery = 9;
+    // Capped, so a topic with a single link doesn't pack it solid; the
+    // spare dots go to the dead-end branches.
+    const count = Math.min(Math.floor((budget * len) / totalLen), Math.round(len * 14));
+    const twigEvery = 12;
     for (let j = 0; j < count; j++) {
       const f = (j + 0.5) / count;
       // Global path parameter: 0 at A, 1 at B; this half runs core to middle.
@@ -224,33 +253,42 @@ function explTopic(k: number, N: number, centers: V3[], rand: () => number): [V3
         const dy = q[1] - p[1];
         const l = Math.hypot(dx, dy) || 1;
         const side = rand() < 0.5 ? 1 : -1;
-        const reach = 0.08 + rand() * 0.18;
-        p = [p[0] - (dy / l) * reach * side, p[1] + (dx / l) * reach * side, p[2] + (rand() - 0.5) * 0.2];
+        const reach = 0.05 + rand() * 0.1;
+        p = [p[0] - (dy / l) * reach * side, p[1] + (dx / l) * reach * side, p[2] + (rand() - 0.5) * 0.1];
         out.push([[p[0] - C[0] + jitter(), p[1] - C[1] + jitter(), p[2] - C[2] + jitter()], -1]);
         continue;
       }
       out.push([[p[0] - C[0] + jitter(), p[1] - C[1] + jitter(), p[2] - C[2] + jitter()], (t + r * 0.37) % 1]);
     }
-    const O = fromA ? B : A;
-    linkDirs.push(norm([O[0] - C[0], O[1] - C[1], 0.0001]));
   }
 
-  // Dead-end branches with whatever is left, pointing away from the links.
+  // Dead-end branches with whatever is left, pointing away from the links
+  // and mostly in the plane of the page. They reach well past the core and
+  // fork at the end, thinning out, so they read as reaching broadly.
   const left = N - out.length;
   const cands: V3[] = [];
-  for (let i = 0; i < 14; i++) {
-    const y = 1 - (2 * (i + 0.5)) / 14;
+  for (let i = 0; i < 18; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 18;
     const rr = Math.sqrt(1 - y * y);
     cands.push([Math.cos(i * GOLDEN) * rr, y, Math.sin(i * GOLDEN) * rr]);
   }
-  const score = (d: V3) => Math.max(-1, ...linkDirs.map((l) => d[0] * l[0] + d[1] * l[1] + d[2] * l[2]));
-  const dirs = cands.sort((p, q) => score(p) - score(q)).slice(0, 5);
+  const score = (d: V3) => Math.max(-1, ...linkDirs.map((l) => dot(d, l))) + Math.abs(d[2]) * 0.8;
+  const dirs = cands.sort((p, q) => score(p) - score(q)).slice(0, 4);
+  const branches = dirs.map((d) => {
+    const side = norm(Math.abs(d[2]) > 0.95 ? [1, 0, 0] : [-d[1], d[0], 0.0001]);
+    return { d, side, reach: 1.5 + rand() * 0.7, bend: (rand() - 0.5) * 0.6 };
+  });
   for (let i = 0; i < left; i++) {
-    const d = dirs[i % dirs.length];
-    const f = (Math.floor(i / dirs.length) + 0.5) / Math.ceil(left / dirs.length);
-    const reach = 0.3 + f * 0.6;
-    const bend = Math.sin(f * 2.4) * 0.12;
-    out.push([[d[0] * reach + bend * d[1] + jitter(), d[1] * reach - bend * d[0] + jitter(), d[2] * reach + jitter()], -1]);
+    const { d, side, reach, bend } = branches[i % branches.length];
+    const j = Math.floor(i / branches.length);
+    const f = (j + 0.5) / Math.ceil(left / branches.length);
+    const along = 0.28 + reach * f ** 1.3;
+    const fork = f > 0.55 ? (j % 2 ? 1 : -1) * (f - 0.55) * 0.9 : 0;
+    const off = bend * Math.sin(f * Math.PI) + fork + Math.sin(f * 14 + j) * 0.025;
+    out.push([
+      [d[0] * along + side[0] * off + jitter(), d[1] * along + side[1] * off + jitter(), d[2] * along + side[2] * off + jitter()],
+      f * 0.5,
+    ]);
   }
   return out.slice(0, N);
 }
@@ -333,8 +371,6 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   }
   for (let k = 0; k < K; k++) chaosRadius[k] = Math.sqrt(chaosRadius[k] / Math.max(counts[k], 1));
 
-  const stray = new Uint8Array(n);
-  for (let p = 0; p < n; p++) stray[p] = rand() < 0.12 ? 1 : 0;
 
   // Proposal particles: about 40% are trimmed, survivors join a topic.
   const propTrimmed = new Uint8Array(m);
@@ -355,7 +391,7 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   }
   for (let k = 0; k < K; k++) {
     const members: number[] = [];
-    for (let p = 0; p < n; p++) if (topic[p] === k && !stray[p]) members.push(p);
+    for (let p = 0; p < n; p++) if (topic[p] === k) members.push(p);
     for (let q = 0; q < m; q++) if (topic[n + q] === k && !propTrimmed[q]) members.push(n + q);
     for (let i = members.length - 1; i > 0; i--) {
       const j = Math.floor(rand() * (i + 1));
@@ -390,6 +426,7 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   const propStart = new Float32Array(m * 3);
   const propKnot = new Float32Array(m * 3);
   const propAligned = new Float32Array(m * 3);
+  const propPhase = new Float32Array(m);
   let fi = 0;
   const fitters = m - propTrimmed.reduce((a, b) => a + b, 0);
   for (let q = 0; q < m; q++) {
@@ -399,7 +436,8 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
     propKnot.set([kx, ky, kz], q * 3);
     propStart.set([kx + 12 + rand() * 4, ky + 5 + rand() * 2, kz - 2], q * 3);
     if (!propTrimmed[q]) {
-      const [o] = vision(fi++, fitters, 0.9);
+      const [o, ph] = vision(fi++, fitters, 0.9);
+      propPhase[q] = ph;
       propAligned.set([KNOT[0] + o[0], KNOT[1] + o[1], KNOT[2] + o[2]], q * 3);
     } else {
       propAligned.set([kx, ky, kz], q * 3);
@@ -407,7 +445,7 @@ export function buildGraph(seed = 7, n = 2400, m = 360): Graph {
   }
 
   return {
-    n, m, chaos, topic, stray, off, phase, chaosCenters, chaosRadius, centers,
-    lattice: new Float32Array(seg), propStart, propKnot, propAligned, propTrimmed,
+    n, m, chaos, topic, off, phase, chaosCenters, chaosRadius, centers,
+    lattice: new Float32Array(seg), propStart, propKnot, propAligned, propTrimmed, propPhase,
   };
 }
