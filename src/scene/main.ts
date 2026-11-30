@@ -86,10 +86,14 @@ function softDot(stops: [number, number][]): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+// The text sits in an inner span so it can be nudged (to keep labels from
+// overlapping on phones) without fighting the position CSS2DRenderer sets.
 function label(text: string, cls: string): CSS2DObject {
   const el = document.createElement('div');
   el.className = cls;
-  el.textContent = text;
+  const span = document.createElement('span');
+  span.textContent = text;
+  el.append(span);
   return new CSS2DObject(el);
 }
 
@@ -183,7 +187,9 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
   const total = g.n + g.m;
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
+  // Phones get a higher cap: their screens are dense, and the scene is drawn
+  // smaller there, so dots rendered at 1.75 and scaled up look soft.
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 2.5 : 1.75));
   renderer.setClearColor('#0a0f0d');
   const labels = new CSS2DRenderer({ element: labelLayer });
 
@@ -222,14 +228,19 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
   pgeo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   pgeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   const pmat = new THREE.PointsMaterial({
-    size: mobile ? 0.2 : 0.16,
-    map: softDot([[0, 1], [0.3, 0.7], [1, 0]]),
+    size: 0.16,
+    // A harder, brighter core on phones, so small dots stay crisp.
+    map: softDot(mobile ? [[0, 1], [0.4, 0.9], [0.65, 0.3], [1, 0]] : [[0, 1], [0.3, 0.7], [1, 0]]),
     vertexColors: true,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
   scene.add(new THREE.Points(pgeo, pmat));
+  // Every point material, with its desktop size, so resize can scale them up
+  // when the camera pulls back on portrait screens.
+  const pointMats: THREE.PointsMaterial[] = [pmat];
+  const baseSize = new Map<THREE.PointsMaterial, number>();
 
   // A second, larger and softer dot under each proposal dot. It only lights
   // while the vision scan passes, so hits read as a glow, not just a colour.
@@ -241,7 +252,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
   const glow = new THREE.Points(
     ggeo,
     new THREE.PointsMaterial({
-      size: mobile ? 0.75 : 0.6,
+      size: 0.6,
       map: softDot([[0, 0.8], [0.25, 0.35], [1, 0]]),
       vertexColors: true,
       transparent: true,
@@ -253,6 +264,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
   // be stale (they'd be taken while the proposal is still off screen).
   glow.frustumCulled = false;
   scene.add(glow);
+  pointMats.push(glow.material);
 
   // How far along the vision direction each proposal dot sits, 0 to 1. The
   // scan sweeps the proposal in this order, the same way the vision pulse
@@ -308,6 +320,33 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
     return { sprite, label: l };
   });
 
+  // On phones the topics sit close together on screen, so their labels can
+  // overlap. Each frame, push any label that overlaps one above it down until
+  // it clears, easing the offsets so labels glide rather than jump.
+  const nudge = halos.map(() => 0);
+  function separateLabels() {
+    const boxes = halos
+      .map((hl, k) => {
+        const el = hl.label.element as HTMLElement;
+        const span = el.firstElementChild as HTMLElement;
+        if (el.style.display === 'none' || parseFloat(el.style.opacity || '1') < 0.05) return null;
+        const r = span.getBoundingClientRect();
+        // The box where the label would be with no nudge.
+        return { k, span, left: r.left, right: r.right, top: r.top - nudge[k], h: r.height };
+      })
+      .filter((b) => b !== null)
+      .sort((a, b) => a.top - b.top);
+    const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+    for (const b of boxes) {
+      let top = b.top;
+      for (const p of placed)
+        if (b.left < p.right + 4 && b.right > p.left - 4 && top < p.bottom + 2 && top + b.h > p.top) top = p.bottom + 2;
+      placed.push({ left: b.left, right: b.right, top, bottom: top + b.h });
+      nudge[b.k] += (top - b.top - nudge[b.k]) * 0.25;
+      b.span.style.transform = `translateY(${nudge[b.k].toFixed(1)}px)`;
+    }
+  }
+
   // Act 5: agents tending the product. A few jobs run at once, each on its
   // own loop: a patch of dots in one topic slips out of formation and dims, a
   // spark travels along a ref to it, and the patch snaps back into place with
@@ -339,10 +378,11 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
     );
     pts.frustumCulled = false;
     scene.add(pts);
+    pointMats.push(pts.material);
     return geo;
   }
-  const sparkGeo = pointLayer(spos, scol, mobile ? 0.34 : 0.28, softDot([[0, 1], [0.25, 0.6], [1, 0]]));
-  const burstGeo = pointLayer(bpos, bcol, mobile ? 2.2 : 1.8, softDot([[0, 0.7], [0.3, 0.25], [1, 0]]));
+  const sparkGeo = pointLayer(spos, scol, 0.28, softDot([[0, 1], [0.25, 0.6], [1, 0]]));
+  const burstGeo = pointLayer(bpos, bcol, 1.8, softDot([[0, 0.7], [0.3, 0.25], [1, 0]]));
   const from3: V3 = [0, 0, 0];
   const to3: V3 = [0, 0, 0];
   const at3: V3 = [0, 0, 0];
@@ -497,6 +537,12 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
     if (w > 900) camera.setViewOffset(w, h, -w * 0.11, 0, w, h);
     else if (aspect < 1) camera.setViewOffset(w, h, 0, -h * 0.14, w, h);
     else camera.clearViewOffset();
+    // Pulling back shrinks the dots; grow them back part of the way.
+    const sizeScale = 1 + pullBack / 22;
+    for (const m of pointMats) {
+      if (!baseSize.has(m)) baseSize.set(m, m.size);
+      m.size = baseSize.get(m)! * sizeScale;
+    }
     camera.updateProjectionMatrix();
   }
   window.addEventListener('resize', resize);
@@ -748,6 +794,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend
     }
     renderer.render(scene, camera);
     labels.render(scene, camera);
+    if (mobile) separateLabels();
   }
   requestAnimationFrame(frame);
 }
