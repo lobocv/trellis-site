@@ -44,7 +44,7 @@ short feature section in plain HTML.
 | Architecture | Three stacked discs (layers) | The middle layer lights up and continues as a soft glowing band to neighbouring topics |
 | Rules | An even lattice with a round silhouette | A scan band sweeps across the whole product |
 | Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
-| Explanations | A neuron: soma, dendrites, one axon | A signal runs from the soma down the axon; the refs between topics glow |
+| Explanations | A neuron: soma, dendrites, one axon | The neurons connect: each ref becomes a synapse from one topic's axon to another's dendrites, with signals travelling across, so the whole system reads as one network |
 
 ## Hero
 
@@ -87,8 +87,8 @@ touches, and its explanations update with it."
 *Visual:* The surviving dots split across three topics and fill gaps in their
 formations. The Rules lens checks them (an amber flash), they take on their
 topics' colours, and new refs appear between those topics. Then the
-Explanations lens: every topic becomes a neuron with a signal running down its
-axon, and the refs, new ones included, glow. Rules morphs straight into it. (This act gets twice the scroll length.)
+Explanations lens: every topic becomes a neuron and the neurons connect into one
+network, new refs included, with signals travelling between them. Rules morphs straight into it. (This act gets twice the scroll length.)
 
 ## Act 5: Tended
 
@@ -100,25 +100,33 @@ the next, and the reader can drag to orbit or click a lens in the legend.
 
 ## Features
 
-Four sections below the scene, separate from it. Each has copy on one side and
-a small interactive widget on the other, alternating sides. Literal software
+Six sections below the scene, separate from it. Each has copy on one side and a
+small interactive widget on the other, alternating sides. Literal software
 examples, no garden imagery. Widgets animate only while visible and show a
 still end state under `prefers-reduced-motion`.
 
-- **Less to hold in your head: "Review changes, not code."** A toggle between a
-  scrolling wall of raw diff and three rows: topic, what changed in product
-  terms, and why. Tap a row for the folded detail. Toggles on its own until the
-  reader touches it.
-- **Your risk tolerance: "Decide what reaches you."** Findings stream in, each
-  with a risk colour, and drop into "Fixed by agents" or "Sent to your Inbox".
-  A slider from Cautious to Hands-off moves the line, re-sorts what's already
-  there, and states the share fixed without you.
-- **Retroactive cleanup: "New guidance reaches old code."** Pick a rule; a wave
-  sweeps a grid of existing files, the ones it applies to flag amber, then turn
-  green as they're updated. Cycles through three rules on its own.
-- **Self-improving: "Guidance that learns from its findings."** A dot travels a
-  loop of Rule, Agents work, Findings, Reflect. Each lap the rule card gains a
-  sharper version and the repeat-findings bar is shorter.
+1. **Guidance, not prompts: "You define the guidance. Trellis briefs the
+   agents."** Pick an agent task. The guidance you wrote that applies lights
+   up, Trellis turns it into numbered instructions in the agent's panel, and
+   the system context arrives with it (the topics it touches, related topics,
+   refs and explanations). Shows that you never write agent instructions and
+   that agents see the whole system.
+2. **Less to hold in your head: "Review changes, not code."** A toggle between
+   a scrolling wall of raw diff and three rows in product terms. A row opens to
+   a summary, the key changes and where each lives, the guidance it follows,
+   checks, risk, and Approve / Request changes. One low-risk row is already
+   approved by the risk setting.
+3. **Your risk tolerance: "Decide what reaches you."** Findings stream into
+   "Fixed by agents" or "Sent to your Inbox"; a slider moves the line.
+4. **Retroactive cleanup: "New guidance reaches old code."** Pick a rule; a
+   wave sweeps existing files, matches flag amber, then turn green.
+5. **Self-improving: "Guidance that learns from its findings."** A loop of
+   Rule, Agents work, Findings, Reflect; each lap the rule sharpens and repeat
+   findings fall.
+6. **Still yours: "Agents build. You keep the map."** A small topic map. Each
+   topic opens to a plain explanation, where it lives, what it connects to and
+   when the explanation was last checked against the source. Shows you keep
+   your understanding and can work in the code without AI.
 
 ## Footer
 

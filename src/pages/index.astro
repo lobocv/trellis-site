@@ -44,10 +44,16 @@ import '../features/features.css';
 
 const features = [
   {
+    id: 'guidance',
+    kicker: 'Guidance, not prompts',
+    title: 'You define the guidance. Trellis briefs the agents.',
+    body: 'You write down how the product should work: the vision, the architecture, the rules. You never write agent instructions. For each task, Trellis turns the guidance that applies into instructions, and gives the agent the context of the whole system around the code it touches.',
+  },
+  {
     id: 'review',
     kicker: 'Less to hold in your head',
     title: 'Review changes, not code',
-    body: 'Every change comes back as one line: what changed, where in product terms, and why. The detail stays folded away until you want it.',
+    body: 'Every change comes back in product terms: what changed, where, and why. Open one for a summary, the key changes, the guidance it follows and its checks. Enough to decide without reading the diff.',
   },
   {
     id: 'risk',
@@ -66,6 +72,12 @@ const features = [
     kicker: 'Self-improving',
     title: 'Guidance that learns from its findings',
     body: 'When the same problem keeps coming back, the rule behind it gets sharper, and repeat findings fall.',
+  },
+  {
+    id: 'understand',
+    kicker: 'Still yours',
+    title: 'Agents build. You keep the map.',
+    body: 'Trellis never asks you to give up your understanding of the codebase. The code stays organised into topics you can read, and every topic has an explanation kept true to the source, so you can open it and work in it yourself, with or without AI.',
   },
 ];
 ---
@@ -134,12 +146,16 @@ const features = [
       import { mountRisk } from '../features/risk';
       import { mountRetro } from '../features/retro';
       import { mountReflect } from '../features/reflect';
+      import { mountGuidance } from '../features/guidance';
+      import { mountUnderstand } from '../features/understand';
 
       const widgets: Record<string, (el: HTMLElement) => void> = {
         review: mountReview,
         risk: mountRisk,
         retro: mountRetro,
         reflect: mountReflect,
+        guidance: mountGuidance,
+        understand: mountUnderstand,
       };
       document.querySelectorAll<HTMLElement>('[data-widget]').forEach((el) => widgets[el.dataset.widget!]?.(el));
       start(

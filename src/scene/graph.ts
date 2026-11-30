@@ -157,6 +157,10 @@ function perp(d: V3): V3 {
   const up: V3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
   return norm([d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]]);
 }
+// Where neurons connect to each other under the explanations lens: dendrite
+// tips receive, axon terminal tips send. Local offsets, before rotation.
+export const DENDRITE_TIPS: V3[] = [];
+export const AXON_TIPS: V3[] = [];
 const NEURON: Seg[] = (() => {
   const segs: Seg[] = [];
   // Dendrites: directions spread over a sphere, skipping the axon's side.
@@ -176,6 +180,7 @@ const NEURON: Seg[] = (() => {
     for (const sgn of [1, -1]) {
       const fd = norm(add(d, side, 0.65 * sgn));
       segs.push({ a: end, b: add(end, fd, 0.26), p0: -1, p1: -1 });
+      DENDRITE_TIPS.push(add(end, fd, 0.26));
     }
   }
   // Axon, in three gently bending pieces, then three terminals.
@@ -189,6 +194,7 @@ const NEURON: Seg[] = (() => {
     const other = perp(side);
     const td = norm(add(add(AXON, side, Math.cos(th) * 0.7), other, Math.sin(th) * 0.7));
     segs.push({ a: a2, b: add(a2, td, 0.22), p0: 0.78, p1: 1 });
+    AXON_TIPS.push(add(a2, td, 0.22));
   }
   return segs;
 })();
