@@ -177,7 +177,7 @@ function bands(pairs: [V3, V3][], yOff: number, width: number, color: THREE.Colo
   return new THREE.Mesh(geo, mat);
 }
 
-export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: HTMLElement, legend: HTMLElement) {
+export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, legend: HTMLElement) {
   const mobile = window.matchMedia('(max-width: 700px)').matches;
   const g = buildGraph(7, mobile ? 1600 : 2600, mobile ? 260 : 380);
   const total = g.n + g.m;
@@ -192,12 +192,28 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 100);
   camera.position.set(0, 0, 19);
   const look = new THREE.Vector3();
+  // The timeline moves this, not the camera. Each frame the camera sits along
+  // the same line from `look`, pulled back by `pullBack` units on narrow
+  // screens so the whole graph fits. A fixed amount, not a multiple, so close
+  // shots pull back more than the wide one.
+  const cam = camera.position.clone();
+  const camOffset = new THREE.Vector3();
+  let pullBack = 0;
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableZoom = false;
   controls.enablePan = false;
   controls.enableDamping = true;
   controls.enabled = false;
+  // OrbitControls sets touch-action: none on the canvas, which stops a swipe
+  // anywhere on the scene from scrolling the page. On touch screens, dragging
+  // to look around is off and swipes scroll; the lens buttons still work.
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  canvas.style.touchAction = touch ? 'pan-y' : 'none';
+  if (touch) {
+    const hint = document.querySelector<HTMLElement>('.panel .hint');
+    if (hint) hint.textContent = 'Pick a view below.';
+  }
 
   // Particles: code and proposal in one buffer, one draw call.
   const pos = new Float32Array(total * 3);
@@ -412,21 +428,21 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   tl.set({}, {}, UNITS)
     // Act 1: map without moving
     .to(S, { map: 1, duration: 1 }, 0.3)
-    .to(camera.position, { x: 1.5, y: 0.5, z: 17, duration: 1 }, 0)
+    .to(cam, { x: 1.5, y: 0.5, z: 17, duration: 1 }, 0)
     // Act 2: structure, then the architecture and rules lenses
     .to(S, { lattice: 1, duration: 0.5 }, 1.5)
     .to(S, { structure: 1, drift: 0, duration: 0.6 }, 1.6)
-    .to(camera.position, { x: 0, y: 0, z: 15, duration: 0.8 }, 1.5)
+    .to(cam, { x: 0, y: 0, z: 15, duration: 0.8 }, 1.5)
     .to(S, { legend: 1, duration: 0.2 }, 2.3)
     .to(S, { arch: 1, duration: 0.3 }, 2.5)
-    .to(camera.position, { x: -1, y: 0.5, z: 12.5, duration: 0.6 }, 2.5)
+    .to(cam, { x: -1, y: 0.5, z: 12.5, duration: 0.6 }, 2.5)
     .to(S, { arch: 0, rules: 1, duration: 0.3 }, 3.15)
-    .to(camera.position, { x: 1, y: -0.2, z: 13, duration: 0.6 }, 3.15)
+    .to(cam, { x: 1, y: -0.2, z: 13, duration: 0.6 }, 3.15)
     // Act 3: a proposal, assessed under the vision lens. Rules morphs
     // straight into vision, and the vision pulse scans the proposal.
     .to(S, { rules: 0, vision: 1, duration: 0.4 }, 3.85)
     .to(S, { propIn: 1, duration: 0.6 }, 4)
-    .to(camera.position, { x: 5, y: 3, z: 13, duration: 0.8 }, 3.8)
+    .to(cam, { x: 5, y: 3, z: 13, duration: 0.8 }, 3.8)
     .to(look, { x: 3, y: 1.5, z: 1, duration: 0.8 }, 3.8)
     // The scan waits for the card to settle, and runs while it holds.
     .to(S, { scan: 1, duration: 0.75 }, 4.7)
@@ -434,18 +450,18 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     // rules lens, which checks them
     .to(S, { vision: 0, rules: 1, duration: 0.4 }, 6)
     .to(S, { merge: 1, duration: 0.5 }, 6)
-    .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 5.9)
+    .to(cam, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 5.9)
     .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 5.9)
     .to(S, { check: 1, duration: 0.35 }, 6.5)
     .to(S, { newRefs: 1, duration: 0.25 }, 6.75)
     // ...then morph straight to the explanations lens: the explanations
     // update with the merge.
     .to(S, { rules: 0, expl: 1, duration: 0.3 }, 7)
-    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 7)
+    .to(cam, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 7)
     .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 7)
     // Act 5: pull back on the network; the reader explores. The act holds
     // for a full screen of scroll, so there's room to stop and click.
-    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 7.8)
+    .to(cam, { x: 0, y: 3, z: 22, duration: 0.7 }, 7.8)
     .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 7.8)
     .to(S, { tend: 1, duration: 0.4 }, 7.9)
     .to(S, { explore: 1, duration: 0.1 }, 8.35);
@@ -456,7 +472,6 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     end: 'bottom bottom',
     scrub: 0.8,
     animation: tl,
-    onUpdate: (st) => (hud.textContent = `t ${(st.progress * UNITS).toFixed(2)}`),
   });
 
   let visible = true;
@@ -464,7 +479,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
     // The fixed overlays belong to the scene; hide them once it's gone.
-    legend.style.visibility = hud.style.visibility = visible ? '' : 'hidden';
+    legend.style.visibility = visible ? '' : 'hidden';
   }).observe(document.getElementById('story')!);
 
   function resize() {
@@ -473,8 +488,14 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     renderer.setSize(w, h, false);
     labels.setSize(w, h);
     camera.aspect = w / h;
-    camera.fov = w / h < 1 ? 64 : 50;
+    const aspect = w / h;
+    camera.fov = aspect < 1 ? 60 : 50;
+    // Desktop: shift the graph right, clear of the cards on the left.
+    // Portrait: pull back so the graph fits the width, and shift it down,
+    // below the cards at the top of the screen.
+    pullBack = aspect < 1 ? Math.min(20, (1 / aspect - 1) * 16) : 0;
     if (w > 900) camera.setViewOffset(w, h, -w * 0.11, 0, w, h);
+    else if (aspect < 1) camera.setViewOffset(w, h, 0, -h * 0.14, w, h);
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   }
@@ -716,11 +737,13 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     legendText.textContent = top ? (legendItems.get(top)?.dataset.note ?? '') : '';
     legend.classList.toggle('interactive', S.explore > 0.5);
 
-    controls.enabled = S.explore > 0.5;
+    controls.enabled = !touch && S.explore > 0.5;
     if (controls.enabled) {
       controls.update();
     } else {
       controls.target.copy(look);
+      camOffset.subVectors(cam, look);
+      camera.position.copy(look).add(camOffset.setLength(camOffset.length() + pullBack));
       camera.lookAt(look);
     }
     renderer.render(scene, camera);
