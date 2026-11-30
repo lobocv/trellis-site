@@ -93,13 +93,37 @@ function arch(i: number, N: number): [V3, number] {
   return [[Math.cos(th) * r, LAYER_Y[layer], Math.sin(th) * r], layer === 1 ? 0 : -1];
 }
 
+// An even lattice clipped to a sphere: ordered, but with a round silhouette.
+// Uses the face-centred cubic lattice (a + b + c even), which looks less boxy
+// than a plain grid. The N points nearest the centre are kept.
+const rulesCache = new Map<number, V3[]>();
+function rulesPoints(N: number): V3[] {
+  const hit = rulesCache.get(N);
+  if (hit) return hit;
+  let r = 2;
+  let pts: V3[] = [];
+  for (;;) {
+    pts = [];
+    for (let a = -r; a <= r; a++)
+      for (let b = -r; b <= r; b++)
+        for (let c = -r; c <= r; c++)
+          if (((a + b + c) & 1) === 0 && a * a + b * b + c * c <= r * r) pts.push([a, b, c]);
+    if (pts.length >= N) break;
+    r++;
+  }
+  // Nearest first; break ties by angle so the outer shell fills evenly.
+  pts.sort((p, q) => {
+    const d = p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - (q[0] ** 2 + q[1] ** 2 + q[2] ** 2);
+    return d !== 0 ? d : Math.atan2(p[2], p[0]) - Math.atan2(q[2], q[0]);
+  });
+  const out = pts.slice(0, N);
+  const far = Math.sqrt(Math.max(...out.map((p) => p[0] ** 2 + p[1] ** 2 + p[2] ** 2)));
+  const scaled = out.map((p) => p.map((v) => (v / far) * 0.95) as V3);
+  rulesCache.set(N, scaled);
+  return scaled;
+}
 function rules(i: number, N: number): [V3, number] {
-  const s = Math.ceil(Math.cbrt(N));
-  const a = i % s;
-  const b = Math.floor(i / s) % s;
-  const c = Math.floor(i / (s * s));
-  const f = (v: number) => (v / Math.max(s - 1, 1) - 0.5) * 1.35;
-  return [[f(a), f(c), f(b)], 0];
+  return [rulesPoints(N)[i], 0];
 }
 
 // Parallel streams along VISION_DIR. Phase is the position along the stream.

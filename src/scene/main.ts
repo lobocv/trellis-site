@@ -100,6 +100,60 @@ function lines(pts: number[], color: string | THREE.Color) {
   return new THREE.LineSegments(geo, mat);
 }
 
+// Soft ribbons between pairs of points, in the XY plane, fading at the edges
+// across their width and at both ends.
+function bands(pairs: [V3, V3][], yOff: number, width: number, color: THREE.Color) {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g2 = c.getContext('2d')!;
+  const img = g2.createImageData(64, 64);
+  for (let y = 0; y < 64; y++)
+    for (let x = 0; x < 64; x++) {
+      const across = Math.exp(-(((y - 31.5) / 14) ** 2));
+      const along = Math.min(1, x / 10, (63 - x) / 10);
+      img.data.set([255, 255, 255, Math.round(255 * across * along)], (y * 64 + x) * 4);
+    }
+  g2.putImageData(img, 0, 0);
+  const tex = new THREE.CanvasTexture(c);
+
+  const pos: number[] = [];
+  const uv: number[] = [];
+  for (const [A, B] of pairs) {
+    const dx = B[0] - A[0];
+    const dy = B[1] - A[1];
+    const len = Math.hypot(dx, dy);
+    // Start and end at the edge of each topic, not its centre.
+    const ux = dx / len;
+    const uy = dy / len;
+    const a = [A[0] + ux * 0.8, A[1] + yOff + uy * 0.8];
+    const b = [B[0] - ux * 0.8, B[1] + yOff - uy * 0.8];
+    const nx = -uy * (width / 2);
+    const ny = ux * (width / 2);
+    const quad = [
+      [a[0] + nx, a[1] + ny, 0, 1], [a[0] - nx, a[1] - ny, 0, 0], [b[0] + nx, b[1] + ny, 1, 1],
+      [b[0] + nx, b[1] + ny, 1, 1], [a[0] - nx, a[1] - ny, 0, 0], [b[0] - nx, b[1] - ny, 1, 0],
+    ];
+    for (const [x, y, u, v] of quad) {
+      pos.push(x, y, 0);
+      uv.push(u, v);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(uv), 2));
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    color,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Mesh(geo, mat);
+}
+
 export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: HTMLElement, legend: HTMLElement) {
   const mobile = window.matchMedia('(max-width: 700px)').matches;
   const g = buildGraph(7, mobile ? 1600 : 2600, mobile ? 260 : 380);
@@ -143,21 +197,23 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   const lattice = lines(Array.from(g.lattice), '#4d6d5c');
   const refPts = REFS.flatMap(([a, b]) => curve(g.centers[a], g.centers[b]));
   const refs = lines(refPts, '#8fcfae');
-  const newRefs = lines(NEW_REFS.flatMap(([a, b]) => curve(g.centers[a], g.centers[b])), '#ffe3a0');
+  const newRefPts = NEW_REFS.flatMap(([a, b]) => curve(g.centers[a], g.centers[b]));
+  const newRefs = lines(newRefPts, '#ffe3a0');
 
   // Lens overlays that cross topics.
-  // Architecture: each layer continues straight across to neighbouring topics.
-  const archPts: number[] = [];
-  for (const [a, b] of REFS)
-    for (const y of LAYER_Y) {
-      const A = g.centers[a];
-      const B = g.centers[b];
-      archPts.push(A[0], A[1] + y, A[2], B[0], B[1] + y, B[2]);
-    }
-  const archLines = lines(archPts, LENS_COLOR.arch);
+  // Architecture: one soft glowing band per ref, at the highlighted (middle)
+  // layer, so the layer reads as continuing from topic to topic.
+  const archBands = bands(
+    REFS.map(([a, b]) => [g.centers[a], g.centers[b]] as [V3, V3]),
+    LAYER_Y[1],
+    0.22,
+    LENS_COLOR.arch,
+  );
   // Explanations: the relationships between topics are what gets explained.
-  const explLines = lines(refPts, LENS_COLOR.expl);
-  scene.add(lattice, refs, newRefs, archLines, explLines);
+  // The explanations lens only appears after the merge, so it includes the
+  // proposal's new refs.
+  const explLines = lines([...refPts, ...newRefPts], LENS_COLOR.expl);
+  scene.add(lattice, refs, newRefs, archBands, explLines);
 
   // Topic glows: soft halos instead of hard outlines.
   const haloTex = softDot([[0, 0.55], [0.4, 0.18], [1, 0]]);
@@ -188,10 +244,11 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     }),
   );
 
-  // Timeline: one unit per 100vh of scroll. Act 2 is twice as long.
-  //   hero 0 | act1 1 | act2 2..3 | act3 4 | act4 5 | act5 6
+  // Timeline: one unit per 100vh of scroll. Acts 2 and 4 are twice as long.
+  //   hero 0 | act1 1 | act2 2..3 | act3 4 | act4 5..6 | act5 7
+  const UNITS = 7;
   const tl = gsap.timeline({ defaults: { ease: 'none' } });
-  tl.set({}, {}, 6)
+  tl.set({}, {}, UNITS)
     // Act 1: map without moving
     .to(S, { map: 1, duration: 0.7 }, 0.2)
     .to(camera.position, { x: 1.5, y: 0.5, z: 17, duration: 1 }, 0)
@@ -218,14 +275,19 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     .to(S, { merge: 1, duration: 0.5 }, 4.5)
     .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 4.4)
     .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 4.4)
-    .to(S, { rules: 1, duration: 0.2 }, 4.9)
-    .to(S, { check: 1, duration: 0.35 }, 4.95)
-    .to(S, { newRefs: 1, duration: 0.25 }, 5.1)
-    .to(S, { rules: 0, duration: 0.2 }, 5.3)
+    .to(S, { rules: 1, duration: 0.2 }, 4.95)
+    .to(S, { check: 1, duration: 0.35 }, 5.0)
+    .to(S, { newRefs: 1, duration: 0.25 }, 5.25)
+    .to(S, { rules: 0, duration: 0.2 }, 5.5)
+    // ...then the explanations lens: the explanations update with the merge.
+    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 5.5)
+    .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 5.5)
+    .to(S, { expl: 1, duration: 0.25 }, 5.65)
+    .to(S, { expl: 0, duration: 0.2 }, 6.35)
     // Act 5: pull back, lenses cycle, reader explores
-    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.8 }, 5.2)
-    .to(look, { x: 0, y: 0, z: 0, duration: 0.8 }, 5.2)
-    .to(S, { explore: 1, duration: 0.1 }, 5.85);
+    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 6.3)
+    .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 6.3)
+    .to(S, { explore: 1, duration: 0.1 }, 6.85);
 
   ScrollTrigger.create({
     trigger: '#story',
@@ -233,7 +295,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     end: 'bottom bottom',
     scrub: 0.8,
     animation: tl,
-    onUpdate: (st) => (hud.textContent = `t ${(st.progress * 6).toFixed(2)}`),
+    onUpdate: (st) => (hud.textContent = `t ${(st.progress * UNITS).toFixed(2)}`),
   });
 
   let visible = true;
@@ -407,7 +469,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     lattice.material.opacity = 0.3 * S.lattice * (1 - 0.5 * active);
     refs.material.opacity = 0.4 * s * (1 - 0.7 * active);
     newRefs.material.opacity = 0.85 * S.newRefs * (1 - 0.5 * active);
-    archLines.material.opacity = 0.45 * W.arch;
+    archBands.material.opacity = 0.9 * W.arch;
     explLines.material.opacity = 0.8 * W.expl;
 
     halos.forEach(({ sprite, label: l }, k) => {

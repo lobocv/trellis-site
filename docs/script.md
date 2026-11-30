@@ -41,8 +41,8 @@ short feature section in plain HTML.
 | Lens | Formation in every topic | Highlight that crosses topics |
 |---|---|---|
 | (resting) | Soft spiral sphere | None |
-| Architecture | Three stacked discs (layers) | The middle layer lights up; each layer continues as a line to neighbouring topics |
-| Rules | An even grid | A scan band sweeps across the whole product |
+| Architecture | Three stacked discs (layers) | The middle layer lights up and continues as a soft glowing band to neighbouring topics |
+| Rules | An even lattice with a round silhouette | A scan band sweeps across the whole product |
 | Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
 | Explanations | A branching tree | One path per topic lights up; the refs between topics glow |
 
@@ -82,11 +82,13 @@ fit line up the same way; the rest turn rust-coloured and fall away.
 ## Act 4: Built into the structure
 
 *Narration:* "What survives is built, reviewed and merged across the topics it
-touches."
+touches, and its explanations update with it."
 
 *Visual:* The surviving dots split across three topics and fill gaps in their
 formations. The Rules lens checks them (an amber flash), they take on their
-topics' colours, and new refs appear between those topics.
+topics' colours, and new refs appear between those topics. Then the
+Explanations lens: every topic becomes a branching tree with one path lit, and
+the refs, new ones included, glow. (This act gets twice the scroll length.)
 
 ## Act 5: Tended
 
