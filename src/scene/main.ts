@@ -278,11 +278,11 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     .to(S, { rules: 1, duration: 0.2 }, 4.95)
     .to(S, { check: 1, duration: 0.35 }, 5.0)
     .to(S, { newRefs: 1, duration: 0.25 }, 5.25)
-    .to(S, { rules: 0, duration: 0.2 }, 5.5)
-    // ...then the explanations lens: the explanations update with the merge.
+    // ...then morph straight to the explanations lens: the explanations
+    // update with the merge.
+    .to(S, { rules: 0, expl: 1, duration: 0.3 }, 5.5)
     .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 5.5)
     .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 5.5)
-    .to(S, { expl: 1, duration: 0.25 }, 5.65)
     .to(S, { expl: 0, duration: 0.2 }, 6.35)
     // Act 5: pull back, lenses cycle, reader explores
     .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 6.3)
@@ -299,7 +299,12 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   });
 
   let visible = true;
-  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(document.getElementById('story')!);
+  const features = document.getElementById('features');
+  new IntersectionObserver(([e]) => {
+    visible = e.isIntersecting;
+    // The fixed overlays belong to the scene; hide them once it's gone.
+    legend.style.visibility = hud.style.visibility = visible ? '' : 'hidden';
+  }).observe(document.getElementById('story')!);
 
   function resize() {
     const w = window.innerWidth;
@@ -319,21 +324,39 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   const lensMix = new THREE.Color();
   const W: Record<Lens, number> = { rest: 1, arch: 0, rules: 0, vision: 0, expl: 0 };
 
-  // Sets W from the timeline (or the Act 5 cycle) and returns how strongly
-  // any guidance lens is active.
+  // Smoothed lens weights for Act 5. While scrolling they follow the timeline
+  // exactly; once the reader can explore, they ease toward a one-hot target,
+  // so a switch morphs straight from one formation to the next.
+  const Wsm: Record<Guide, number> = { arch: 0, rules: 0, vision: 0, expl: 0 };
+  const HOLD = 4.5;
+  let cycleStart = -1;
+  let lastT = 0;
+
+  // Sets W and returns how strongly any guidance lens is active.
   function lensWeights(t: number): number {
-    for (const l of GUIDES) W[l] = S[l];
+    const dt = Math.min(0.1, Math.max(0, t - lastT));
+    lastT = t;
     if (S.explore > 0.5) {
-      for (const l of GUIDES) W[l] = 0;
+      // The cycle starts at Architecture the moment the reader arrives.
+      if (cycleStart < 0) cycleStart = t;
+      let target: Guide;
       if (manual && t < manual.until) {
-        W[manual.lens] = 1;
+        target = manual.lens;
       } else {
-        manual = null;
-        const period = 4;
-        const f = fract(t / period);
-        W[GUIDES[Math.floor(t / period) % GUIDES.length]] = ease(clamp01(f / 0.15)) * ease(clamp01((1 - f) / 0.15));
+        if (manual) {
+          // Carry on the cycle from the lens the reader picked.
+          cycleStart = t - (GUIDES.indexOf(manual.lens) + 1) * HOLD;
+          manual = null;
+        }
+        target = GUIDES[Math.floor((t - cycleStart) / HOLD) % GUIDES.length];
       }
+      const k = 1 - Math.exp(-dt * 2.2);
+      for (const l of GUIDES) Wsm[l] += ((l === target ? 1 : 0) - Wsm[l]) * k;
+    } else {
+      cycleStart = -1;
+      for (const l of GUIDES) Wsm[l] = S[l];
     }
+    for (const l of GUIDES) W[l] = Wsm[l];
     let sum = 0;
     for (const l of GUIDES) sum += W[l];
     if (sum > 1) for (const l of GUIDES) W[l] /= sum;
@@ -482,7 +505,9 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
       (l.element as HTMLElement).style.opacity = String(S.map);
     });
 
-    legend.style.opacity = String(S.legend);
+    // Fade the legend out as the feature sections come up under it.
+    const fTop = features ? features.getBoundingClientRect().top / window.innerHeight : 2;
+    legend.style.opacity = String(S.legend * clamp01((fTop - 0.8) / 0.15));
     let top: Guide | null = null;
     for (const l of GUIDES) if (W[l] > 0.5) top = l;
     legendItems.forEach((el, key) => el.classList.toggle('active', key === top));

@@ -147,31 +147,73 @@ function vision(i: number, N: number, scale = 1): [V3, number] {
   return [o, t];
 }
 
-// A branching tree: a trunk, three branches, nine twigs. One path is the
-// highlighted explanation; its phase runs root to tip.
-const TREE: { a: V3; b: V3; path: number }[] = (() => {
-  const segs: { a: V3; b: V3; path: number }[] = [];
-  const root: V3 = [0, -1, 0];
-  const fork: V3 = [0, -0.15, 0];
-  segs.push({ a: root, b: fork, path: 0 });
+// A neuron: a dense soma, dendrites branching out on every side, and one
+// longer axon ending in terminals. The highlighted explanation is a signal
+// travelling from the soma down the axon; its phase runs 0 (soma) to 1 (tips).
+type Seg = { a: V3; b: V3; p0: number; p1: number }; // p0 < 0: not highlighted
+const AXON: V3 = norm([0.25, -1, 0.2]);
+const add = (a: V3, b: V3, k = 1): V3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+function perp(d: V3): V3 {
+  const up: V3 = Math.abs(d[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+  return norm([d[1] * up[2] - d[2] * up[1], d[2] * up[0] - d[0] * up[2], d[0] * up[1] - d[1] * up[0]]);
+}
+const NEURON: Seg[] = (() => {
+  const segs: Seg[] = [];
+  // Dendrites: directions spread over a sphere, skipping the axon's side.
+  const dirs: V3[] = [];
+  for (let i = 0; i < 10; i++) {
+    const y = 1 - (2 * (i + 0.5)) / 10;
+    const r = Math.sqrt(1 - y * y);
+    const d: V3 = [Math.cos(i * GOLDEN) * r, y, Math.sin(i * GOLDEN) * r];
+    if (d[0] * AXON[0] + d[1] * AXON[1] + d[2] * AXON[2] < 0.25) dirs.push(d);
+  }
+  for (const d of dirs) {
+    const side = perp(d);
+    const start = add([0, 0, 0], d, 0.2);
+    const bend = add(add([0, 0, 0], d, 0.42), side, 0.06);
+    const end = add(add([0, 0, 0], d, 0.66), side, -0.02);
+    segs.push({ a: start, b: bend, p0: -1, p1: -1 }, { a: bend, b: end, p0: -1, p1: -1 });
+    for (const sgn of [1, -1]) {
+      const fd = norm(add(d, side, 0.65 * sgn));
+      segs.push({ a: end, b: add(end, fd, 0.26), p0: -1, p1: -1 });
+    }
+  }
+  // Axon, in three gently bending pieces, then three terminals.
+  const side = perp(AXON);
+  const a0 = add([0, 0, 0], AXON, 0.2);
+  const a1 = add(add([0, 0, 0], AXON, 0.5), side, 0.05);
+  const a2 = add(add([0, 0, 0], AXON, 0.82), side, -0.03);
+  segs.push({ a: a0, b: a1, p0: 0.05, p1: 0.4 }, { a: a1, b: a2, p0: 0.4, p1: 0.78 });
   for (let k = 0; k < 3; k++) {
     const th = (k / 3) * Math.PI * 2;
-    const mid: V3 = [Math.cos(th) * 0.55, 0.4, Math.sin(th) * 0.55];
-    segs.push({ a: fork, b: mid, path: k === 0 ? 1 : -1 });
-    for (let q = 0; q < 3; q++) {
-      const ph = th + (q - 1) * 0.6;
-      const tip: V3 = [Math.cos(ph) * 0.95, 0.95, Math.sin(ph) * 0.95];
-      segs.push({ a: mid, b: tip, path: k === 0 && q === 1 ? 2 : -1 });
-    }
+    const other = perp(side);
+    const td = norm(add(add(AXON, side, Math.cos(th) * 0.7), other, Math.sin(th) * 0.7));
+    segs.push({ a: a2, b: add(a2, td, 0.22), p0: 0.78, p1: 1 });
   }
   return segs;
 })();
+const NEURON_LEN = NEURON.map((sg) => Math.hypot(sg.b[0] - sg.a[0], sg.b[1] - sg.a[1], sg.b[2] - sg.a[2]));
+const NEURON_TOTAL = NEURON_LEN.reduce((a, b) => a + b, 0);
+
 function expl(i: number, N: number): [V3, number] {
-  const s = TREE[i % TREE.length];
-  const per = Math.ceil(N / TREE.length);
-  const t = (Math.floor(i / TREE.length) + 0.5) / per;
-  const o: V3 = [s.a[0] + (s.b[0] - s.a[0]) * t, s.a[1] + (s.b[1] - s.a[1]) * t, s.a[2] + (s.b[2] - s.a[2]) * t];
-  return [o, s.path < 0 ? -1 : (s.path + t) / 3];
+  const somaN = Math.round(N * 0.16);
+  if (i < somaN) {
+    const [o] = rest(i, somaN);
+    return [[o[0] * 0.24, o[1] * 0.24, o[2] * 0.24], 0];
+  }
+  // Spread the remaining dots evenly by length along every segment.
+  let d = ((i - somaN + 0.5) / (N - somaN)) * NEURON_TOTAL;
+  let k = 0;
+  while (k < NEURON.length - 1 && d > NEURON_LEN[k]) d -= NEURON_LEN[k++];
+  const sg = NEURON[k];
+  const t = Math.min(1, d / NEURON_LEN[k]);
+  const j = (x: number) => (fract(i * x) - 0.5) * 0.045;
+  const o: V3 = [
+    sg.a[0] + (sg.b[0] - sg.a[0]) * t + j(0.7548),
+    sg.a[1] + (sg.b[1] - sg.a[1]) * t + j(0.5698),
+    sg.a[2] + (sg.b[2] - sg.a[2]) * t + j(0.3141),
+  ];
+  return [o, sg.p0 < 0 ? -1 : sg.p0 + (sg.p1 - sg.p0) * t];
 }
 
 const FORMS: Record<Lens, (i: number, N: number) => [V3, number]> = { rest, arch, rules, vision, expl };

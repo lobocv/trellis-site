@@ -40,18 +40,32 @@ const acts = [
   },
 ];
 
+import '../features/features.css';
+
 const features = [
   {
-    title: 'Retroactive cleanup',
-    body: 'New guidance reaches existing code, not just what gets written next.',
+    id: 'review',
+    kicker: 'Less to hold in your head',
+    title: 'Review changes, not code',
+    body: 'Every change comes back as one line: what changed, where in product terms, and why. The detail stays folded away until you want it.',
   },
   {
-    title: 'Your risk tolerance',
-    body: 'Decide how much agents fix on their own and how much they flag for you.',
+    id: 'risk',
+    kicker: 'Your risk tolerance',
+    title: 'Decide what reaches you',
+    body: 'Set how much agents handle on their own. Small, safe fixes land without you; anything bigger waits in your Inbox.',
   },
   {
-    title: 'Self-improving guidance',
-    body: 'Findings feed back into the rules.',
+    id: 'retro',
+    kicker: 'Retroactive cleanup',
+    title: 'New guidance reaches old code',
+    body: 'Add a rule and Trellis finds the existing code it applies to, not just what gets written next.',
+  },
+  {
+    id: 'reflect',
+    kicker: 'Self-improving',
+    title: 'Guidance that learns from its findings',
+    body: 'When the same problem keeps coming back, the rule behind it gets sharper, and repeat findings fall.',
   },
 ];
 ---
@@ -93,23 +107,41 @@ const features = [
     </main>
 
     <section id="features">
-      <h2>Also in the box</h2>
-      <div class="cards">
+      <div class="wrap">
+        <header class="f-head">
+          <p class="kicker">Working with it</p>
+          <h2>What it feels like day to day</h2>
+        </header>
         {
-          features.map((f) => (
-            <article class="card">
-              <div class="placeholder">animation</div>
-              <h3>{f.title}</h3>
-              <p>{f.body}</p>
+          features.map((f, i) => (
+            <article class:list={['feature', { flip: i % 2 === 1 }]}>
+              <div class="copy">
+                <p class="kicker">{f.kicker}</p>
+                <h3>{f.title}</h3>
+                <p>{f.body}</p>
+              </div>
+              <div class="widget" data-widget={f.id} />
             </article>
           ))
         }
+        <footer>A personal project, built by agents, on itself.</footer>
       </div>
-      <footer>A personal project, built by agents, on itself.</footer>
     </section>
 
     <script>
       import { start } from '../scene/main';
+      import { mountReview } from '../features/review';
+      import { mountRisk } from '../features/risk';
+      import { mountRetro } from '../features/retro';
+      import { mountReflect } from '../features/reflect';
+
+      const widgets: Record<string, (el: HTMLElement) => void> = {
+        review: mountReview,
+        risk: mountRisk,
+        retro: mountRetro,
+        reflect: mountReflect,
+      };
+      document.querySelectorAll<HTMLElement>('[data-widget]').forEach((el) => widgets[el.dataset.widget!]?.(el));
       start(
         document.getElementById('scene') as HTMLCanvasElement,
         document.getElementById('labels')!,
@@ -278,47 +310,6 @@ const features = [
       }
       #hero .panel h2 {
         font-size: clamp(32px, 5vw, 56px);
-      }
-      #features {
-        position: relative;
-        z-index: 2;
-        background: var(--bg);
-        padding: 96px 16px 48px;
-        max-width: 1040px;
-        margin: 0 auto;
-      }
-      .cards {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: 20px;
-      }
-      .card {
-        border: 1px solid #22302a;
-        padding: 16px;
-        border-radius: 8px;
-      }
-      .placeholder {
-        height: 120px;
-        border: 1px dashed #2f4038;
-        border-radius: 6px;
-        display: grid;
-        place-items: center;
-        color: #4d6157;
-        font-size: 12px;
-        margin-bottom: 12px;
-      }
-      .card h3 {
-        margin: 0 0 6px;
-      }
-      .card p {
-        margin: 0;
-        color: var(--muted);
-      }
-      footer {
-        margin-top: 64px;
-        color: var(--muted);
-        font-size: 14px;
-        text-align: center;
       }
     </style>
   </body>

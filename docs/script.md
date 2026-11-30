@@ -44,7 +44,7 @@ short feature section in plain HTML.
 | Architecture | Three stacked discs (layers) | The middle layer lights up and continues as a soft glowing band to neighbouring topics |
 | Rules | An even lattice with a round silhouette | A scan band sweeps across the whole product |
 | Vision | Parallel streams, all pointing the same way | A pulse flows along every stream toward the vision |
-| Explanations | A branching tree | One path per topic lights up; the refs between topics glow |
+| Explanations | A neuron: soma, dendrites, one axon | A signal runs from the soma down the axon; the refs between topics glow |
 
 ## Hero
 
@@ -87,26 +87,38 @@ touches, and its explanations update with it."
 *Visual:* The surviving dots split across three topics and fill gaps in their
 formations. The Rules lens checks them (an amber flash), they take on their
 topics' colours, and new refs appear between those topics. Then the
-Explanations lens: every topic becomes a branching tree with one path lit, and
-the refs, new ones included, glow. (This act gets twice the scroll length.)
+Explanations lens: every topic becomes a neuron with a signal running down its
+axon, and the refs, new ones included, glow. Rules morphs straight into it. (This act gets twice the scroll length.)
 
 ## Act 5: Tended
 
 *Narration:* "Kept healthy, every day."
 
 *Visual:* The camera pulls back on the whole product. The lenses cycle on
-their own, and the reader can drag to orbit or click a lens in the legend.
+their own, starting at Architecture and morphing directly from one formation to
+the next, and the reader can drag to orbit or click a lens in the legend.
 
 ## Features
 
-Three cards below the scene, each with a small looping animation and literal
-copy. No garden imagery.
+Four sections below the scene, separate from it. Each has copy on one side and
+a small interactive widget on the other, alternating sides. Literal software
+examples, no garden imagery. Widgets animate only while visible and show a
+still end state under `prefers-reduced-motion`.
 
-- **Retroactive cleanup.** New guidance reaches existing code, not just what's
-  written next.
-- **Your risk tolerance.** Decide how much agents fix on their own and how much
-  they flag for you. (Interactive slider.)
-- **Self-improving guidance.** Findings feed back into the rules.
+- **Less to hold in your head: "Review changes, not code."** A toggle between a
+  scrolling wall of raw diff and three rows: topic, what changed in product
+  terms, and why. Tap a row for the folded detail. Toggles on its own until the
+  reader touches it.
+- **Your risk tolerance: "Decide what reaches you."** Findings stream in, each
+  with a risk colour, and drop into "Fixed by agents" or "Sent to your Inbox".
+  A slider from Cautious to Hands-off moves the line, re-sorts what's already
+  there, and states the share fixed without you.
+- **Retroactive cleanup: "New guidance reaches old code."** Pick a rule; a wave
+  sweeps a grid of existing files, the ones it applies to flag amber, then turn
+  green as they're updated. Cycles through three rules on its own.
+- **Self-improving: "Guidance that learns from its findings."** A dot travels a
+  loop of Rule, Agents work, Findings, Reflect. Each lap the rule card gains a
+  sharper version and the repeat-findings bar is shorter.
 
 ## Footer
 
