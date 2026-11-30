@@ -1,6 +1,6 @@
 # Landing page script
 
-The story the trellis.software landing page tells, act by act. The page is a
+The story the trellis.technology landing page tells, act by act. The page is a
 single 3D scene that the camera moves through as the reader scrolls, then a
 short feature section in plain HTML.
 

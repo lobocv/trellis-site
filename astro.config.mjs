@@ -1,5 +1,5 @@
 import { defineConfig } from 'astro/config';
 
 export default defineConfig({
-  site: 'https://trellis.software',
+  site: 'https://trellis.technology',
 });
