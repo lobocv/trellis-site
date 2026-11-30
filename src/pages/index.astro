@@ -49,42 +49,57 @@ const acts = [
 
 import '../features/features.css';
 
+// X has a follow link that opens a "Follow" prompt; LinkedIn and Bluesky only
+// link to the profile, where people click Follow themselves.
+const links = {
+  linkedin: 'https://www.linkedin.com/in/lobocv/',
+  xFollow: 'https://x.com/intent/follow?screen_name=calvinlobo',
+  bluesky: 'https://bsky.app/profile/lobocv.bsky.social',
+};
+
+// Brand marks for the follow buttons (from Simple Icons).
+const icons = {
+  x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"/></svg>',
+  linkedin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>',
+  bluesky: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364.136-.02.275-.039.415-.056-.138.022-.276.04-.415.056-3.912.58-7.387 2.005-2.83 7.078 5.013 5.19 6.87-1.113 7.823-4.308.953 3.195 2.05 9.271 7.733 4.308 4.267-4.308 1.172-6.498-2.74-7.078a8.741 8.741 0 0 1-.415-.056c.14.017.279.036.415.056 2.67.297 5.568-.628 6.383-3.364.246-.828.624-5.79.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8Z"/></svg>',
+};
+
 const features = [
   {
     id: 'guidance',
     kicker: 'Guidance, not prompts',
     title: 'You define the guidance. Trellis briefs the agents.',
-    body: 'You write down how the product should work: the vision, the architecture, the rules. You never write agent instructions. For each task, Trellis turns the guidance that applies into instructions, and gives the agent the context of the whole system around the code it touches.',
+    body: 'You write down how the product should work: the vision, the architecture, the rules. You never write agent instructions. For each task, Trellis picks the guidance that applies and turns it into a plan the agents follow.',
   },
   {
     id: 'review',
-    kicker: 'Less to hold in your head',
-    title: 'Review changes, not code',
-    body: 'Every change comes back in product terms: what changed, where, and why. Open one for a summary, the key changes, the guidance it follows and its checks. Enough to decide without reading the diff.',
+    kicker: 'Filter out the noise',
+    title: 'Focus on problems and outcomes',
+    body: "Every change comes back as the problem it solves, what changed for your users, and how it was checked. The code is one click away when you want it, but you're never buried in it.",
   },
   {
     id: 'risk',
-    kicker: 'Your risk tolerance',
-    title: 'Decide what reaches you',
-    body: 'Set how much agents handle on their own. Small, safe fixes land without you; anything bigger waits in your Inbox.',
+    kicker: 'As hands-on as you want',
+    title: 'Move at your own pace',
+    body: 'Let agents ship small, safe fixes on their own and hold anything bigger for your approval. Loosen it as your trust grows.',
   },
   {
     id: 'retro',
-    kicker: 'Retroactive cleanup',
-    title: 'New guidance reaches old code',
-    body: 'Add a rule and Trellis finds the existing code it applies to, not just what gets written next.',
+    kicker: 'Free to change your mind',
+    title: 'Pivot without leaving a mess behind',
+    body: "Change direction and Trellis brings the existing code along with it, not just what gets written next. Cleanup never stops, so the codebase doesn't pay for your past decisions.",
   },
   {
     id: 'reflect',
-    kicker: 'Self-improving',
-    title: 'Guidance that learns from its findings',
-    body: 'When the same problem keeps coming back, the rule behind it gets sharper, and repeat findings fall.',
+    kicker: 'Root causes',
+    title: 'Fix the cause, not the symptom',
+    body: 'When problems show up in different parts of the product, Trellis traces them back to the gap in the architecture they share and proposes one fix for all of them. You get fewer problems over time, not the same ones patched again.',
   },
   {
     id: 'understand',
-    kicker: 'Still yours',
+    kicker: 'Always in control',
     title: 'Agents build. You keep the map.',
-    body: 'Trellis never asks you to give up your understanding of the codebase. The code stays organised into topics you can read, and every topic has an explanation kept true to the source, so you can open it and work in it yourself, with or without AI.',
+    body: 'Trellis never asks you to give up your understanding of the codebase. The code stays organised by what it does for your product (eg checkout, notifications), and each part has a plain-language explanation kept in sync with the code, so you can open it and work in it yourself, with or without AI.',
   },
 ];
 ---
@@ -134,7 +149,7 @@ const features = [
     <section id="features">
       <div class="wrap">
         <header class="f-head">
-          <p class="kicker">Working with it</p>
+          <p class="kicker">Working with Trellis</p>
           <h2>What it feels like day to day</h2>
         </header>
         {
@@ -149,7 +164,23 @@ const features = [
             </article>
           ))
         }
-        <footer>A personal project, built by agents, on itself.</footer>
+        <section class="access" id="access">
+          <h2>Request access to Trellis</h2>
+          <p class="access-body">
+            Trellis is open to a small number of founders as partners. If you're building something and want to build
+            it this way, send me a message.
+          </p>
+          <a class="access-primary" href={links.linkedin} target="_blank" rel="noopener">Message me on LinkedIn</a>
+          <div class="access-follow">
+            <h3>Follow the build</h3>
+            <p>I write about building software with agents, and what Trellis is teaching me along the way.</p>
+            <div class="access-links">
+              <a href={links.xFollow} target="_blank" rel="noopener"><Fragment set:html={icons.x} />Follow on X</a>
+              <a href={links.linkedin} target="_blank" rel="noopener"><Fragment set:html={icons.linkedin} />Follow on LinkedIn</a>
+              <a href={links.bluesky} target="_blank" rel="noopener"><Fragment set:html={icons.bluesky} />Follow on Bluesky</a>
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 

@@ -92,7 +92,7 @@ const ROWS: Row[] = [
     changes: [
       ['Alerts grouped by project before rendering', 'notify/digest.go'],
       ['Template shows a heading and count per project', 'notify/templates/digest.html'],
-      ['"How digests are built" explanation updated', 'Notifications topic'],
+      ['"How digests are built" explanation updated', 'Notifications'],
     ],
     guidance: [
       ['Vision', 'Fewer, calmer notifications'],
@@ -154,7 +154,7 @@ function detail(r: Row, onDecide: () => void) {
 
 export function mountReview(root: HTMLElement) {
   const raw = h('button', { class: 'seg', 'aria-pressed': 'true' }, 'Raw diff');
-  const tr = h('button', { class: 'seg', 'aria-pressed': 'false' }, 'With Trellis');
+  const tr = h('button', { class: 'seg trellis', 'aria-pressed': 'false' }, 'With Trellis');
   const toggle = h('div', { class: 'segmented', role: 'group' }, raw, tr);
 
   const diff = h('div', { class: 'rv-diff' });

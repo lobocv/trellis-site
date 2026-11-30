@@ -1,26 +1,26 @@
-// Retroactive cleanup: add a rule and a wave sweeps the existing files. The
-// ones it applies to flag amber, then get updated.
+// Pivots: change direction and a wave sweeps the existing files. The ones the
+// change affects flag amber, then get updated to match.
 
 import { h, mulberry32, reducedMotion, visibleInterval } from './util';
 
 const RULES = [
-  { name: 'Wrap errors with context', seed: 11 },
-  { name: 'No secrets in logs', seed: 23 },
-  { name: 'Paginate list endpoints', seed: 37 },
+  { name: 'Sell to teams, not just individuals', seed: 11 },
+  { name: 'Switch payments to Stripe', seed: 23 },
+  { name: 'Support mobile first', seed: 37 },
 ];
 const COLS = 8;
 const ROWS = 4;
 
 export function mountRetro(root: HTMLElement) {
   const chips = RULES.map((r, i) => {
-    const b = h('button', { class: 'rt-rule' }, `+ ${r.name}`);
+    const b = h('button', { class: 'rt-rule' }, r.name);
     b.addEventListener('click', () => {
       auto = false;
       run(i);
     });
     return b;
   });
-  const status = h('p', { class: 'rt-status' }, 'Pick a rule to add.');
+  const status = h('p', { class: 'rt-status' }, 'Pick a change of direction.');
   const grid = h('div', { class: 'rt-grid', style: `--cols:${COLS}` });
   const tiles: HTMLElement[] = [];
   for (let i = 0; i < COLS * ROWS; i++) {
@@ -41,7 +41,7 @@ export function mountRetro(root: HTMLElement) {
     const hits = tiles.map(() => rand() < 0.3);
     const n = hits.filter(Boolean).length;
     tiles.forEach((t) => (t.className = 'rt-tile'));
-    status.textContent = `New rule: ${RULES[i].name}. Checking existing code...`;
+    status.textContent = `New direction: ${RULES[i].name}. Checking existing code...`;
     const still = reducedMotion();
     tiles.forEach((t, k) => {
       const col = k % COLS;
@@ -58,7 +58,7 @@ export function mountRetro(root: HTMLElement) {
     });
     timers.push(
       window.setTimeout(
-        () => (status.textContent = `${n} existing files updated to follow "${RULES[i].name}".`),
+        () => (status.textContent = `${n} existing files updated to match.`),
         still ? 0 : 2900,
       ),
     );

@@ -1,129 +1,103 @@
-// Guidance, not prompts: you write guidance once. For each agent task,
-// Trellis picks the guidance that applies, turns it into instructions, and
-// hands the agent the system context around the code it will touch.
+// Guidance, not prompts: one story, top to bottom. A task comes in, Trellis
+// reads through your guidance docs (grouped as vision, architecture and
+// rules), keeps the ones that apply, and turns them into a plan for the
+// agents where each step says which doc it follows. Starts when it scrolls
+// into view, then loops with a long hold on the finished plan.
 
-import { h, reducedMotion, visibleInterval } from './util';
+import { h, onVisible, reducedMotion, visibleInterval } from './util';
 
-type Kind = 'Vision' | 'Architecture' | 'Rule';
-const GUIDANCE: { id: string; kind: Kind; text: string }[] = [
-  { id: 'calm', kind: 'Vision', text: 'Fewer, calmer notifications' },
-  { id: 'paging', kind: 'Architecture', text: 'List endpoints page with cursors' },
-  { id: 'money', kind: 'Architecture', text: 'Money moves only through Billing' },
-  { id: 'idem', kind: 'Rule', text: 'Payments are idempotent' },
-  { id: 'errors', kind: 'Rule', text: 'Return errors with context' },
-  { id: 'session', kind: 'Rule', text: 'Sessions expire after 30 idle minutes' },
+type Group = 'Vision' | 'Architecture' | 'Rules';
+const DOCS: { id: string; group: Group; title: string; applies: boolean }[] = [
+  { id: 'calm', group: 'Vision', title: 'Fewer, calmer notifications', applies: true },
+  { id: 'onboard', group: 'Vision', title: 'New users are set up in five minutes', applies: false },
+  { id: 'events', group: 'Architecture', title: 'Parts talk through events, not direct calls', applies: true },
+  { id: 'money', group: 'Architecture', title: 'Money moves only through Billing', applies: true },
+  { id: 'once', group: 'Rules', title: 'Repeated events never cause duplicate work', applies: true },
+  { id: 'session', group: 'Rules', title: 'Sessions expire after 30 idle minutes', applies: false },
+];
+const GROUPS: Group[] = ['Vision', 'Architecture', 'Rules'];
+
+const TASK = 'Email customers when a refund lands';
+// The run takes about 9s; the rest of the cycle holds the finished plan.
+const CYCLE = 16000;
+
+const PLAN: [string, string][] = [
+  ["Listen for Billing's refund-settled event instead of calling Billing directly.", 'events'],
+  ['Only read the refund here; never move money outside Billing.', 'money'],
+  ['Send one email per refund, even if the event arrives twice.', 'once'],
+  ['Add it to the daily digest unless the customer asked for instant emails.', 'calm'],
 ];
 
-const TASKS: {
-  name: string;
-  uses: string[];
-  instructions: string[];
-  topics: string[];
-  related: number;
-}[] = [
-  {
-    name: 'List a customer’s invoices',
-    uses: ['paging', 'errors'],
-    instructions: [
-      'Return invoices in pages of up to 50, with a cursor for the next page.',
-      'Reuse the cursor helper the Search endpoints use.',
-      'Wrap errors with the operation that failed.',
-    ],
-    topics: ['Billing', 'API'],
-    related: 3,
-  },
-  {
-    name: 'Email customers when a refund lands',
-    uses: ['calm', 'money', 'idem', 'errors'],
-    instructions: [
-      'Trigger from the refund-settled event in Billing; never move money here.',
-      'Send at most one email per refund, even if the event repeats.',
-      'Fold it into the daily digest unless the customer opted in to instant emails.',
-      'Wrap errors with the operation that failed.',
-    ],
-    topics: ['Billing', 'Notifications', 'Users'],
-    related: 4,
-  },
-  {
-    name: 'Fix logouts in the middle of checkout',
-    uses: ['session', 'money', 'errors'],
-    instructions: [
-      'Count checkout activity as session activity; keep the 30-minute idle limit.',
-      'Leave payment state in Billing; a lost session must not drop a charge.',
-      'Wrap errors with the operation that failed.',
-    ],
-    topics: ['Auth', 'Billing'],
-    related: 2,
-  },
-];
+const DOC_ICON =
+  '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 1.8V5h3.5M6 8h4.5M6 10.5h4.5"/></svg>';
 
 export function mountGuidance(root: HTMLElement) {
-  const chips = TASKS.map((t, i) => {
-    const b = h('button', { class: 'gd-task' }, t.name);
-    b.addEventListener('click', () => {
-      auto = false;
-      run(i);
-    });
-    return b;
-  });
+  const task = h('div', { class: 'gd-task' }, h('span', { class: 'gd-label' }, 'New task'), h('p', {}, TASK));
+  const step1 = h('p', { class: 'gd-step' }, 'Trellis reads your guidance and keeps what applies');
 
-  const items = new Map<string, HTMLElement>();
-  const yours = h('div', { class: 'gd-col' }, h('div', { class: 'gd-col-head' }, 'You write, once'));
-  for (const g of GUIDANCE) {
-    const el = h('div', { class: `gd-item k-${g.kind.toLowerCase()}` }, h('b', {}, g.kind), g.text);
-    items.set(g.id, el);
-    yours.append(el);
-  }
-
-  const flow = h('div', { class: 'gd-flow', 'aria-hidden': 'true' }, h('span', {}, 'Trellis'));
-  const out = h('ol', { class: 'gd-out' });
-  const ctx = h('div', { class: 'gd-ctx' });
-  const agent = h(
-    'div',
-    { class: 'gd-col agent' },
-    h('div', { class: 'gd-col-head' }, 'The agent gets, when it asks'),
-    out,
-    ctx,
+  const docs = new Map<string, HTMLElement>();
+  const groups = GROUPS.map((g) =>
+    h(
+      'div',
+      { class: 'gd-group' },
+      h('span', { class: 'gd-group-name' }, g),
+      ...DOCS.filter((d) => d.group === g).map((d) => {
+        const ic = h('span', { class: 'gd-icon' });
+        ic.innerHTML = DOC_ICON;
+        const el = h('div', { class: 'gd-doc' }, ic, h('span', {}, d.title));
+        docs.set(d.id, el);
+        return el;
+      }),
+    ),
   );
+  const guidance = h('div', { class: 'gd-guidance' }, h('h4', {}, 'Guidance'), h('div', { class: 'gd-groups' }, ...groups));
 
-  root.append(
-    h('div', { class: 'gd-tasks' }, h('span', { class: 'gd-label' }, 'Agent task'), ...chips),
-    h('div', { class: 'gd-cols' }, yours, flow, agent),
+  const step2 = h('p', { class: 'gd-step' }, 'and turns it into a plan for the agents');
+  const steps = PLAN.map(([text, from]) =>
+    h('li', {}, h('span', {}, text), h('span', { class: 'gd-from' }, `Follows: ${DOCS.find((d) => d.id === from)!.title}`)),
   );
+  const plan = h('div', { class: 'gd-plan' }, h('span', { class: 'gd-label' }, 'Plan'), h('ol', {}, ...steps));
+
+  root.append(h('div', { class: 'gd-wrap' }, task, step1, guidance, step2, plan));
 
   let timers: number[] = [];
-  let current = 0;
-  function run(i: number) {
+  function run() {
     timers.forEach(clearTimeout);
     timers = [];
-    current = i;
-    const t = TASKS[i];
     const still = reducedMotion();
-    chips.forEach((c, k) => c.classList.toggle('active', k === i));
-    items.forEach((el, id) => el.classList.toggle('used', t.uses.includes(id)));
-    flow.classList.remove('pulse');
-    void flow.offsetWidth;
-    flow.classList.add('pulse');
-    out.replaceChildren();
-    ctx.replaceChildren();
-    // Instructions arrive one at a time, as if the agent pulled them in.
-    t.instructions.forEach((text, k) =>
-      timers.push(window.setTimeout(() => out.append(h('li', {}, text)), still ? 0 : 450 + k * 380)),
-    );
-    timers.push(
-      window.setTimeout(
-        () =>
-          ctx.append(
-            h('b', {}, 'System context '),
-            ...t.topics.map((name) => h('span', { class: 'gd-topic' }, name)),
-            ` + ${t.related} related topics, their refs and explanations`,
-          ),
-        still ? 0 : 450 + t.instructions.length * 380,
-      ),
-    );
+    const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, still ? 0 : ms));
+
+    docs.forEach((el) => (el.className = 'gd-doc'));
+    [task, step1, guidance, step2, plan, ...steps].forEach((el) => el.classList.remove('show'));
+
+    at(300, () => task.classList.add('show'));
+    at(1300, () => {
+      step1.classList.add('show');
+      guidance.classList.add('show');
+    });
+    // Read through the docs one at a time, keeping the ones that apply.
+    DOCS.forEach((d, i) => {
+      const el = docs.get(d.id)!;
+      at(2200 + i * 550, () => el.classList.add('reading'));
+      at(2200 + i * 550 + 450, () => {
+        el.classList.remove('reading');
+        el.classList.add(d.applies ? 'applies' : 'skipped');
+      });
+    });
+    const planAt = 2200 + DOCS.length * 550 + 600;
+    at(planAt, () => {
+      step2.classList.add('show');
+      plan.classList.add('show');
+    });
+    steps.forEach((s, i) => at(planAt + 400 + i * 800, () => s.classList.add('show')));
   }
 
-  let auto = !reducedMotion();
-  run(0);
-  visibleInterval(root, 6000, () => auto && run((current + 1) % TASKS.length));
+  let played = false;
+  onVisible(root, (v) => {
+    if (v && !played) {
+      played = true;
+      run();
+    }
+  });
+  if (!reducedMotion()) visibleInterval(root, CYCLE, run);
 }
