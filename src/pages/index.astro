@@ -4,42 +4,46 @@ const acts = [
     id: 'hero',
     kicker: 'Trellis',
     title: 'Structure for code that grows.',
-    body: 'A knowledge graph and agent workflows that keep a codebase in line with where it is going.',
+    body: 'You bring the vision. Trellis brings the engineering expertise to make it real.',
+    cta: { label: 'See how it works', href: '#act1' },
   },
   {
     id: 'act1',
-    kicker: 'Mapped, not moved',
-    title: 'Trellis maps your codebase into topics.',
-    body: 'Not a single file moves.',
+    kicker: 'Product to code',
+    title: 'Translate between your product and your code.',
+    body: 'It maps your codebase and everything it relies on, so you can steer in product terms.',
+    tall: true,
+    medium: true,
   },
   {
     id: 'act2',
     kicker: 'Structure',
-    title: 'Define the architecture and rules.',
-    body: 'Agents bring the code into line, inside every topic and across all of them.',
+    title: 'You set the direction. Trellis turns it into reality.',
+    body: 'Capture your expertise in the system once. Agents put it into practice across the whole product.',
     tall: true,
   },
   {
     id: 'act3',
-    kicker: 'A new idea, checked first',
-    title: 'Proposals are measured against the vision',
-    body: 'before any code is written.',
+    kicker: "Checked before it's built",
+    title: 'Keep your product moving towards your vision.',
+    body: 'Every change is checked against it, from user experience to engineering, before any code is written.',
     tall: true,
   },
   {
     id: 'act4',
     kicker: 'Built into the structure',
-    title: 'What survives is built, reviewed and merged',
-    body: 'across the topics it touches, and its explanations update with it.',
+    title: 'Only what fits gets built.',
+    body: "Work is verified against your rules and shipped, and the system's understanding of your product updates with it.",
     tall: true,
   },
   {
     id: 'act5',
     kicker: 'Tended',
-    title: 'Kept healthy, every day.',
-    body: 'Drag to look around, or pick a view below.',
+    title: 'Kept healthy as it grows.',
+    body: 'Agents keep improving the codebase on their own, so you ship fast without losing quality or control.',
+    hint: 'Drag to look around, or pick a view below.',
     tall: true,
-    cta: 'See the features',
+    cta: { label: 'See the features', href: '#features' },
   },
 ];
 
@@ -90,7 +94,7 @@ const features = [
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Trellis</title>
-    <meta name="description" content="Structure for code that grows." />
+    <meta name="description" content="Structure for code that grows. You bring the vision. Trellis brings the engineering expertise to make it real." />
   </head>
   <body>
     <canvas id="scene"></canvas>
@@ -109,14 +113,15 @@ const features = [
     <main id="story">
       {
         acts.map((a) => (
-          <section class:list={['act', { tall: a.tall }]} id={a.id}>
+          <section class:list={['act', { tall: a.tall, medium: a.medium }]} id={a.id}>
             <div class="panel">
               <p class="kicker">{a.kicker}</p>
               <h2>{a.title}</h2>
               <p>{a.body}</p>
+              {a.hint && <p class="hint">{a.hint}</p>}
               {a.cta && (
-                <a class="cta" href="#features">
-                  {a.cta}
+                <a class="cta" href={a.cta.href}>
+                  {a.cta.label}
                   <span class="arrow" aria-hidden="true">↓</span>
                 </a>
               )}
@@ -193,7 +198,7 @@ const features = [
       document.querySelectorAll<HTMLAnchorElement>('a.cta').forEach((a) =>
         a.addEventListener('click', (e) => {
           e.preventDefault();
-          document.getElementById('features')?.scrollIntoView({ behavior: 'smooth' });
+          document.querySelector(a.getAttribute('href')!)?.scrollIntoView({ behavior: 'smooth' });
         }),
       );
     </script>
@@ -256,6 +261,9 @@ const features = [
         min-height: 200vh;
         display: block;
         padding-top: 38vh;
+      }
+      .act.tall.medium {
+        min-height: 150vh;
       }
       .act.tall .panel {
         position: sticky;
@@ -367,6 +375,11 @@ const features = [
       .panel p {
         margin: 0;
         color: var(--muted);
+      }
+      .panel .hint {
+        margin-top: 10px;
+        font-size: 13px;
+        opacity: 0.75;
       }
       .panel .cta {
         display: inline-flex;

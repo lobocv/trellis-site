@@ -35,6 +35,7 @@ short feature section in plain HTML.
 | A lens: every topic re-forms the same way | A kind of guidance in focus |
 | Red dots flaring and burning away as a scan passes | Parts of a proposal that don't fit the vision |
 | White dots | New work (a proposal) |
+| Sparks running between topics, green flash where they land | Agents fixing drift on their own |
 
 ## Lenses
 
@@ -50,19 +51,29 @@ short feature section in plain HTML.
 
 *Headline:* "Structure for code that grows."
 
+*Sub-line:* "You bring the vision. Trellis brings the engineering expertise to
+make it real."
+
+*CTA:* "See how it works", scrolls to Act 1. Every act after the hero
+explains how Trellis delivers on this line.
+
 *Visual:* A tangle of drifting particles, dim and unordered.
 
-## Act 1: Mapped, not moved
+## Act 1: Product to code
 
-*Narration:* "Trellis maps your codebase into topics. Not a single file moves."
+*Narration:* "Translate between your product and your code. It maps
+your codebase and everything it relies on, so you can steer in product terms."
 
 *Visual:* Soft glows settle over the tangle and group it into labelled
 regions. The particles keep their positions; only their colour changes.
+(This act gets one and a half times the scroll length: enough to hold the
+card, short because little moves.)
 
 ## Act 2: Structure
 
-*Narration:* "Define the architecture and rules. Agents bring the code into
-line, inside every topic and across all of them."
+*Narration:* "You set the direction. Trellis turns it into reality. Capture
+your expertise in the system once. Agents put it into practice across the
+whole product."
 
 *Visual:* The lattice fades in. Particles flow into place and each topic forms
 a soft spiral sphere. Every particle finds a place; nothing is removed,
@@ -71,9 +82,10 @@ the Architecture lens: every topic splits into the same three layers, linked
 across topics. Then the Rules lens: every topic becomes a grid and a scan sweeps
 across all of them. (This act gets twice the scroll length.)
 
-## Act 3: A new idea, checked first
+## Act 3: Checked before it's built
 
-*Narration:* "Proposals are measured against the vision before any code is
+*Narration:* "Keep your product moving towards your vision. Every change is
+checked against it, from user experience to engineering, before any code is
 written."
 
 *Visual:* Rules morphs straight into the Vision lens: every topic turns into
@@ -86,8 +98,8 @@ while the scan runs.
 
 ## Act 4: Built into the structure
 
-*Narration:* "What survives is built, reviewed and merged across the topics it
-touches, and its explanations update with it."
+*Narration:* "Only what fits gets built. Work is verified against your rules
+and shipped, and the system's understanding of your product updates with it."
 
 *Visual:* The surviving dots split across three topics and fill gaps in their
 formations. Vision morphs straight into the Rules lens, which checks them (an amber flash), they take on their
@@ -97,10 +109,15 @@ network, new refs included, with signals pulsing along the paths. Rules morphs s
 
 ## Act 5: Tended
 
-*Narration:* "Kept healthy, every day."
+*Narration:* "Kept healthy as it grows. Agents keep improving the codebase on
+their own, so you ship fast without losing quality or control."
 
 *Visual:* The camera pulls back on the whole product, still in the
-Explanations network, to show how connected the topics are. Only now do the
+Explanations network, to show how connected the topics are. Agents tend it
+on their own: every second or so, a patch of dots in one topic
+slips out of formation and dims, a spark runs along a ref to it, and the patch
+snaps back into place with a green flash. This keeps running under every lens.
+Only now do the
 lens buttons appear: the reader picks a lens, the formation morphs straight to
 it and stays there, and they can drag to orbit. Before this point the legend is
 only a caption naming the active lens. The act holds for a second screen of

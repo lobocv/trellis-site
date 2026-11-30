@@ -56,12 +56,24 @@ const S = {
   check: 0,
   newRefs: 0,
   explore: 0,
+  tend: 0,
 };
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
 const fract = (x: number) => x - Math.floor(x);
 const bump = (x: number, w: number) => Math.exp(-((x / w) ** 2));
+const hash = (x: number) => fract(Math.sin(x * 12.9898) * 43758.5453);
+
+// A point on the same lifted curve the refs are drawn with.
+function onCurve(a: V3, b: V3, t: number, out: V3): V3 {
+  const u = 1 - t;
+  for (let i = 0; i < 3; i++) {
+    const mid = (a[i] + b[i]) / 2 + (i === 2 ? 1.2 : 0);
+    out[i] = u * u * a[i] + 2 * u * t * mid + t * t * b[i];
+  }
+  return out;
+}
 
 function softDot(stops: [number, number][]): THREE.Texture {
   const c = document.createElement('canvas');
@@ -280,6 +292,106 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     return { sprite, label: l };
   });
 
+  // Act 5: agents tending the product. A few jobs run at once, each on its
+  // own loop: a patch of dots in one topic slips out of formation and dims, a
+  // spark travels along a ref to it, and the patch snaps back into place with
+  // a green flash. It runs under every lens, so upkeep reads as continuous.
+  const JOBS = 3;
+  const JOB_PERIOD = 4.2;
+  const TRAIL = 7;
+  const FIX = new THREE.Color('#a8ffc8');
+  const SPARK = new THREE.Color('#e8fff0');
+  const jobs = Array.from({ length: JOBS }, () => ({ k: -1, dx: 0, dy: 0, dz: 0, dis: 0, flash: 0 }));
+  const spos = new Float32Array(JOBS * TRAIL * 3);
+  const scol = new Float32Array(JOBS * TRAIL * 3);
+  const bpos = new Float32Array(JOBS * 3);
+  const bcol = new Float32Array(JOBS * 3);
+  function pointLayer(p: Float32Array, cl: Float32Array, size: number, tex: THREE.Texture) {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(cl, 3));
+    const pts = new THREE.Points(
+      geo,
+      new THREE.PointsMaterial({
+        size,
+        map: tex,
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }),
+    );
+    pts.frustumCulled = false;
+    scene.add(pts);
+    return geo;
+  }
+  const sparkGeo = pointLayer(spos, scol, mobile ? 0.34 : 0.28, softDot([[0, 1], [0.25, 0.6], [1, 0]]));
+  const burstGeo = pointLayer(bpos, bcol, mobile ? 2.2 : 1.8, softDot([[0, 0.7], [0.3, 0.25], [1, 0]]));
+  const from3: V3 = [0, 0, 0];
+  const to3: V3 = [0, 0, 0];
+  const at3: V3 = [0, 0, 0];
+
+  // Positions the jobs, sparks and bursts for this frame. `turn` is how far
+  // the formations have rotated, so a patch stays on the same dots.
+  function tendJobs(t: number, turn: number) {
+    const ct = Math.cos(turn);
+    const st = Math.sin(turn);
+    for (let j = 0; j < JOBS; j++) {
+      const job = jobs[j];
+      const cyc = t / JOB_PERIOD + j / JOBS;
+      const n = Math.floor(cyc);
+      const u = cyc - n;
+      const seed = n * 7.13 + j * 3.71;
+      const [ra, rb] = REFS[Math.floor(hash(seed) * REFS.length)];
+      const flip = hash(seed + 1) < 0.5;
+      const src = flip ? rb : ra;
+      job.k = S.tend > 0 ? (flip ? ra : rb) : -1;
+      const yy = hash(seed + 2) * 1.6 - 0.8;
+      const th = hash(seed + 3) * Math.PI * 2;
+      const rr = Math.sqrt(1 - yy * yy);
+      const lx = Math.cos(th) * rr;
+      const lz = Math.sin(th) * rr;
+      job.dx = lx * ct - lz * st;
+      job.dy = yy;
+      job.dz = lx * st + lz * ct;
+      // Slip out, hold until the spark arrives, then snap back.
+      job.dis = S.tend * ease(clamp01(u / 0.2)) * (1 - ease(clamp01((u - 0.47) / 0.1)));
+      job.flash = S.tend * bump(u - 0.52, 0.07);
+
+      const C = g.centers[flip ? ra : rb];
+      from3[0] = g.centers[src][0];
+      from3[1] = g.centers[src][1];
+      from3[2] = g.centers[src][2];
+      to3[0] = C[0] + job.dx * 0.95;
+      to3[1] = C[1] + job.dy * 0.95;
+      to3[2] = C[2] + job.dz * 0.95;
+      const v = (u - 0.12) / 0.36;
+      for (let i = 0; i < TRAIL; i++) {
+        const vi = v - i * 0.03;
+        const o = (j * TRAIL + i) * 3;
+        const on = vi >= 0 && vi <= 1 ? clamp01(vi / 0.08) * (1 - i / TRAIL) : 0;
+        onCurve(from3, to3, clamp01(ease(clamp01(vi))), at3);
+        spos[o] = at3[0];
+        spos[o + 1] = at3[1];
+        spos[o + 2] = at3[2];
+        const b = on * S.tend * (i === 0 ? 1.3 : 0.8);
+        scol[o] = SPARK.r * b;
+        scol[o + 1] = SPARK.g * b;
+        scol[o + 2] = SPARK.b * b;
+      }
+      bpos[j * 3] = to3[0];
+      bpos[j * 3 + 1] = to3[1];
+      bpos[j * 3 + 2] = to3[2];
+      bcol[j * 3] = FIX.r * job.flash * 0.8;
+      bcol[j * 3 + 1] = FIX.g * job.flash * 0.8;
+      bcol[j * 3 + 2] = FIX.b * job.flash * 0.8;
+    }
+    sparkGeo.attributes.position.needsUpdate = true;
+    sparkGeo.attributes.color.needsUpdate = true;
+    burstGeo.attributes.position.needsUpdate = true;
+    burstGeo.attributes.color.needsUpdate = true;
+  }
+
   // Legend. While scrolling it's only a caption naming the active lens; the
   // buttons appear at the end of the journey, where the reader picks a lens
   // and it stays until they pick another. The journey ends on Explanations.
@@ -291,50 +403,52 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
   let picked: Guide = 'expl';
   legendItems.forEach((el, key) => el.addEventListener('click', () => (picked = key)));
 
-  // Timeline: one unit per 100vh of scroll. Acts 2 and 4 are twice as long.
-  //   hero 0 | act1 1 | act2 2..3 | act3 4..5 | act4 6..7 | act5 8..9
+  // Timeline: one unit per 100vh of scroll. Act 1 is one and a half times as
+  // long as the hero; every act after it is twice as long.
+  //   hero 0 | act1 1..1.5 | act2 2.5..3.5 | act3 4.5..5.5 | act4 6.5..7.5 | act5 8.5..9.5
   // A long act holds its card still while the scene animates.
-  const UNITS = 9;
+  const UNITS = 9.5;
   const tl = gsap.timeline({ defaults: { ease: 'none' } });
   tl.set({}, {}, UNITS)
     // Act 1: map without moving
-    .to(S, { map: 1, duration: 0.7 }, 0.2)
+    .to(S, { map: 1, duration: 1 }, 0.3)
     .to(camera.position, { x: 1.5, y: 0.5, z: 17, duration: 1 }, 0)
     // Act 2: structure, then the architecture and rules lenses
-    .to(S, { lattice: 1, duration: 0.5 }, 1.0)
-    .to(S, { structure: 1, drift: 0, duration: 0.6 }, 1.1)
-    .to(camera.position, { x: 0, y: 0, z: 15, duration: 0.8 }, 1)
-    .to(S, { legend: 1, duration: 0.2 }, 1.8)
-    .to(S, { arch: 1, duration: 0.3 }, 2.0)
-    .to(camera.position, { x: -1, y: 0.5, z: 12.5, duration: 0.6 }, 2.0)
-    .to(S, { arch: 0, rules: 1, duration: 0.3 }, 2.65)
-    .to(camera.position, { x: 1, y: -0.2, z: 13, duration: 0.6 }, 2.65)
+    .to(S, { lattice: 1, duration: 0.5 }, 1.5)
+    .to(S, { structure: 1, drift: 0, duration: 0.6 }, 1.6)
+    .to(camera.position, { x: 0, y: 0, z: 15, duration: 0.8 }, 1.5)
+    .to(S, { legend: 1, duration: 0.2 }, 2.3)
+    .to(S, { arch: 1, duration: 0.3 }, 2.5)
+    .to(camera.position, { x: -1, y: 0.5, z: 12.5, duration: 0.6 }, 2.5)
+    .to(S, { arch: 0, rules: 1, duration: 0.3 }, 3.15)
+    .to(camera.position, { x: 1, y: -0.2, z: 13, duration: 0.6 }, 3.15)
     // Act 3: a proposal, assessed under the vision lens. Rules morphs
     // straight into vision, and the vision pulse scans the proposal.
-    .to(S, { rules: 0, vision: 1, duration: 0.4 }, 3.35)
-    .to(S, { propIn: 1, duration: 0.6 }, 3.5)
-    .to(camera.position, { x: 5, y: 3, z: 13, duration: 0.8 }, 3.3)
-    .to(look, { x: 3, y: 1.5, z: 1, duration: 0.8 }, 3.3)
+    .to(S, { rules: 0, vision: 1, duration: 0.4 }, 3.85)
+    .to(S, { propIn: 1, duration: 0.6 }, 4)
+    .to(camera.position, { x: 5, y: 3, z: 13, duration: 0.8 }, 3.8)
+    .to(look, { x: 3, y: 1.5, z: 1, duration: 0.8 }, 3.8)
     // The scan waits for the card to settle, and runs while it holds.
-    .to(S, { scan: 1, duration: 0.75 }, 4.2)
+    .to(S, { scan: 1, duration: 0.75 }, 4.7)
     // Act 4: survivors slot into the gaps; vision morphs straight into the
     // rules lens, which checks them
-    .to(S, { vision: 0, rules: 1, duration: 0.4 }, 5.5)
-    .to(S, { merge: 1, duration: 0.5 }, 5.5)
-    .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 5.4)
-    .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 5.4)
-    .to(S, { check: 1, duration: 0.35 }, 6.0)
-    .to(S, { newRefs: 1, duration: 0.25 }, 6.25)
+    .to(S, { vision: 0, rules: 1, duration: 0.4 }, 6)
+    .to(S, { merge: 1, duration: 0.5 }, 6)
+    .to(camera.position, { x: 1.5, y: -0.4, z: 13, duration: 0.8 }, 5.9)
+    .to(look, { x: 1.2, y: -0.4, z: 0, duration: 0.8 }, 5.9)
+    .to(S, { check: 1, duration: 0.35 }, 6.5)
+    .to(S, { newRefs: 1, duration: 0.25 }, 6.75)
     // ...then morph straight to the explanations lens: the explanations
     // update with the merge.
-    .to(S, { rules: 0, expl: 1, duration: 0.3 }, 6.5)
-    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 6.5)
-    .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 6.5)
+    .to(S, { rules: 0, expl: 1, duration: 0.3 }, 7)
+    .to(camera.position, { x: 1, y: 0.3, z: 15.5, duration: 0.6 }, 7)
+    .to(look, { x: 0.6, y: 0, z: 0, duration: 0.6 }, 7)
     // Act 5: pull back on the network; the reader explores. The act holds
     // for a full screen of scroll, so there's room to stop and click.
-    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 7.3)
-    .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 7.3)
-    .to(S, { explore: 1, duration: 0.1 }, 7.85);
+    .to(camera.position, { x: 0, y: 3, z: 22, duration: 0.7 }, 7.8)
+    .to(look, { x: 0, y: 0, z: 0, duration: 0.7 }, 7.8)
+    .to(S, { tend: 1, duration: 0.4 }, 7.9)
+    .to(S, { explore: 1, duration: 0.1 }, 8.35);
 
   ScrollTrigger.create({
     trigger: '#story',
@@ -433,6 +547,7 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
     const mg = ease(S.merge);
     const pin = ease(S.propIn);
     const flash = Math.sin(S.check * Math.PI);
+    tendJobs(t, ang * (1 - W.expl));
 
     for (let p = 0; p < total; p++) {
       const i = p * 3;
@@ -469,11 +584,35 @@ export function start(canvas: HTMLCanvasElement, labelLayer: HTMLElement, hud: H
         y += Math.cos(t * 0.6 + p * 2.3) * wob;
         z += Math.sin(t * 0.5 + p * 0.9) * wob;
 
+        // Tending: dots in a job's patch slip outward and jitter, then snap
+        // back as the spark lands.
+        let slip = 0;
+        let fixed = 0;
+        if (S.tend > 0) {
+          const rx = sx - C[0];
+          const ry = sy - C[1];
+          const rz = sz - C[2];
+          const rl = Math.hypot(rx, ry, rz) || 1;
+          for (const job of jobs) {
+            if (job.k !== k) continue;
+            const m = clamp01(((rx * job.dx + ry * job.dy + rz * job.dz) / rl - 0.8) / 0.12);
+            if (m === 0) continue;
+            const d = job.dis * m;
+            x += job.dx * 0.35 * d + Math.sin(t * 2.1 + p * 3.7) * 0.16 * d;
+            y += job.dy * 0.35 * d + Math.cos(t * 1.9 + p * 2.9) * 0.16 * d;
+            z += job.dz * 0.35 * d + Math.sin(t * 2.3 + p * 1.3) * 0.16 * d;
+            slip = Math.max(slip, d);
+            fixed = Math.max(fixed, job.flash * m);
+          }
+        }
+
         c.copy(DIM).lerp(topicColors[k], S.map * (0.55 + 0.45 * s));
         if (active > 0) {
           const h = highlight(p, x, t, scanX);
           c.multiplyScalar(1 - 0.5 * active * (1 - h)).lerp(lensMix, h * 0.85);
         }
+        if (slip > 0) c.lerp(DIM, slip * 0.6);
+        if (fixed > 0) c.lerp(FIX, fixed * 0.9).multiplyScalar(1 + fixed * 1.2);
       } else {
         const q = p - g.n;
         const j = q * 3;
